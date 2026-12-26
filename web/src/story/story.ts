@@ -399,7 +399,7 @@ export class Story {
   private async recheck(): Promise<void> {
     const now = await this.name("recheck");
     this.root.style.setProperty("--sheet", innerWidth < 820 ? "300px" : "330px");
-    this.show("result", `<div class="maps"><figure>${mouthMap(this.marks(this.check!.attempts))}<figcaption>Before</figcaption></figure><figure>${mouthMap(this.marks(now))}<figcaption>Now</figcaption></figure></div><p class="status">You never practised these words, so this is not memory. One session is not a result yet.</p><div class="btns"><button class="btn" data-go="on">Next</button></div>`);
+    this.show("result", `<div class="maps"><figure>${mouthMap(this.marks(this.check!.attempts))}<figcaption>Before</figcaption></figure><figure>${mouthMap(this.marks(now))}<figcaption>Now</figcaption></figure></div><p class="status">You never practised these words. One session is not a result yet.</p><div class="btns"><button class="btn" data-go="on">Next</button></div>`);
     await this.choose();
     this.root.style.removeProperty("--sheet");
   }

@@ -147,6 +147,8 @@ Not the same as the app: calibration used word lists, there were fewer own T wor
 |---|---|
 | Browser network and filter against the Python reference | r = 0.995, worst channel 0.98 |
 | A robot visitor with a synthetic voice plays everything, camera on (`tools/robot.mjs`) | 14 of 14 words caught without a tap, from the first sentence to the sea |
+| The robot goes on to a block of six words and the re-check, voice only | finished |
+| Final build with its server switched off after the first visit | opens again, loads the network, plays both replays |
 | Redmi Note 11 Pro+ 5G, demo mode | 50 frames per second, 1.5 to 1.7 s from word to replay |
 | Not measured yet | live use by a real person on camera, noisy rooms, other phones |
 

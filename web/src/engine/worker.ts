@@ -13,7 +13,7 @@ async function fetchModel(base: string): Promise<Uint8Array> {
   let at = 0;
   for (const p of parts) {
     const url = base + "model/" + p;
-    const hit = await cache?.match(url);
+    const hit = await cache?.match(url, { ignoreVary: true });
     const res = hit ?? (await fetch(url));
     if (!res.ok || !res.body) throw new Error(`Could not download the model (${res.status})`);
     const start = at;

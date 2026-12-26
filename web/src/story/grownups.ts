@@ -1,4 +1,4 @@
-/** What a parent, a teacher, a therapist or a judge should know. Every number comes from eval/RESULTS.md. */
+/** What a parent, a teacher or a therapist should know. Every number comes from eval/RESULTS.md. */
 export const grownUps = `<h2 tabindex="-1" autofocus style="outline:none">For grown-ups</h2>
 <p><b>Inside Voice shows a child their own tongue, using only their voice.</b> It is for practising one thing: children from age 5 who say T for K, or D for G, and whose therapist or family wants them to see the difference.</p>
 <h3>How it works</h3>
@@ -18,7 +18,7 @@ export const grownUps = `<h2 tabindex="-1" autofocus style="outline:none">For gr
 <li>No child has <b>used it</b> yet. We only tested it on recordings. The published evidence that seeing the tongue helps comes from ultrasound in clinics, not from this method.</li>
 <li>It only listens to K, G, T and D at the start of a word.</li></ul>
 <h3>Privacy</h3>
-<p>Sound and picture stay in this page's memory and disappear when you close it. There is no account, no server that listens and no recording.</p>
+<p>Sound and picture stay in this page's memory and disappear when you close it. After the first visit it works without a connection. There is no account, no server that listens and no recording.</p>
 <h3>Sources</h3>
 <ul><li>Word pairs: <a href="https://doi.org/10.1044/jshd.4601.97" target="_blank" rel="noreferrer">Weiner, 1981</a></li>
 <li>Blocks of six, moving on at five: <a href="https://doi.org/10.1044/2018_LSHSS-18-0081" target="_blank" rel="noreferrer">Preston and others, 2019</a></li>

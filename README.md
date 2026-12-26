@@ -34,7 +34,7 @@ camera ─────► face mesh ─► where the mouth is, how the head is t
 - **Front or back.** No classifier. The rule is one subtraction: how high the back is minus how high the tip is, compared with the same number in this person's own T. When it is close, the app says it isn't sure.
 - **The drawing.** When the answer is "front" or "back", the drawing closes the last gap to the roof of the mouth. The network decides *where*; it does not measure the gap.
 - **The cheek.** The face mesh says where the skin is; a shader opens it and draws a 3D mouth behind it, turned a little further than the face so the tongue can be seen from the side.
-- **Privacy.** Sound and picture stay in the page's memory. No account, no server that listens, no recording.
+- **Privacy.** Sound and picture stay in the page's memory. No account, no server that listens, no recording. After the first visit it works without a connection.
 
 The method (word pairs, blocks, when to show the tongue and when to stop showing it) follows published speech therapy procedures, listed with their sources in the app under **For grown-ups**.
 
