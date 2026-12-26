@@ -155,7 +155,7 @@ Not the same as the app: calibration used word lists, there were fewer own T wor
 
 ## 11. Reading front or back twice (`two_readings.py`)
 
-After a teammate tried the app, a *cape* came out as *tape* on the phone. The first version only looked at the height of the tongue. The second version adds one linear layer on the same network that names the sound of every 20 ms frame. It was taught only with 37 synthetic voices (Kokoro), half of the seconds through a simulated poor microphone.
+After the author tried the app, a *cape* came out as *tape* on the phone. The first version only looked at the height of the tongue. The second version adds one linear layer on the same network that names the sound of every 20 ms frame. It was taught only with 37 synthetic voices (Kokoro), half of the seconds through a simulated poor microphone.
 
 Rule: when both readings agree, answer. When one is undecided, the other answers. When they disagree, "say it again". The limits were set on 21 other synthetic voices, before scoring the children. The children's recordings are the same as in section 9, so this is a second look at them, with nothing fitted to them.
 
