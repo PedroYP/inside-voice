@@ -1,5 +1,6 @@
 # Private notes and local agent config
 private/
+docs/SPEC.md
 CLAUDE.md
 ESTADO.md
 .claude/

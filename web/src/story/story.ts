@@ -1,4 +1,4 @@
-/** Scenes 0 to 8 of docs/SPEC.md. The loop that matters: say it, see it, get what your tongue said. */
+/** The whole visit, scene by scene. The loop that matters: say it, see it, get what your tongue said. */
 import { VoiceEngine } from "../engine";
 import type { Attempt, Contact, Word } from "../contracts";
 import { FaceStage } from "../stage";
