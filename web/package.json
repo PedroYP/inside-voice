@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "assets": "node assets.mjs",
+    "model": "node get-model.mjs",
     "dev": "npm run assets && vite --port 5173 --strictPort",
     "build": "npm run assets && tsc -p . && vite build",
     "preview": "vite preview"

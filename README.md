@@ -4,6 +4,8 @@
 
 Built for children who say *tea* when they mean *key*. Say *tea*, and you get tea: the door stays locked. Say *key*, and it opens.
 
+**[Try it: inside-voice-8bm.pages.dev](https://inside-voice-8bm.pages.dev/)** · phone or computer, 98 MB the first time. No microphone at hand? Choose **Demo**.
+
 > Estimated from sound. Not a medical device. Not yet tried with children in person.
 
 ## The problem
@@ -74,10 +76,19 @@ The children's recordings come from [UltraSuite](https://ultrasuite.github.io/) 
 
 ## Run it
 
-You need Node 22 or later, Python 3.13 and about 3 GB of free disk to build the network once.
+You need Node 22 or later.
 
 ```bash
-# 1. The network: put these three files in models/src
+cd web
+npm install
+npm run model      # downloads the reduced network, 98 MB, from the live app
+npm run dev        # http://localhost:5173
+```
+
+To build the network yourself instead, you need Python 3.13 and about 3 GB of free disk:
+
+```bash
+# Put these three files in models/src
 #    wavlm-large.bin and config.json   huggingface.co/microsoft/wavlm-large (pytorch_model.bin, renamed)
 #    linear.pkl                        the "en" linear model of the SPARC repository
 pip install torch transformers safetensors onnx onnxruntime numpy scipy soundfile
@@ -87,11 +98,6 @@ python tools/quantize.py 4                                 # 98 MB
 python tools/phone_voices.py 0 1                           # synthetic speech for the sound layer (kokoro-onnx)
 python tools/phone_features.py 0 1 && python tools/train_phones.py && python tools/add_phones.py
 python tools/pack_web_model.py                             # 20 MB parts in web/public/model
-
-# 2. The app
-cd web
-npm install
-npm run dev        # http://localhost:5173
 ```
 
 It needs a browser with WebGL 2 and WebAssembly threads. The page must be served with the two cross-origin isolation headers set in `web/vite.config.ts`.

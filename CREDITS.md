@@ -18,4 +18,4 @@ Everything in this repository was started on December 26, 2026, during GenHacks.
 | TIMIT sample distributed with NLTK | Local evaluation only. Not redistributed, not used to train anything shipped | Non-commercial |
 | Claude (Anthropic), via Claude Code | Research, code, 3D models, illustrations, evaluation scripts and writing, directed and reviewed by the team | AI tool |
 
-The mouth, the tongue, the head's hair and shirt, the paper world, the 27 picture cards, the icons and the sound effects are made in code in this repository. No template was used.
+The mouth, the tongue, the head's hair and shirt, the paper world, the picture cards, the icons and the sound effects are made in code in this repository. No template was used.
