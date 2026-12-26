@@ -20,7 +20,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 h1, h2, .word, .btn, .brand, .tag, .step { font-family: "Grandstander Variable", "Grandstander", system-ui, sans-serif; }
 
 #app {
-  --sheet: 226px; --strip: 232px;
+  --sheet: 226px; --strip: min(232px, 26dvh);
   position: fixed; inset: 0; overflow: hidden; isolation: isolate;
   transition: --sky1 2.6s, --sky2 2.6s, --far 2.6s, --far2 2.6s, --mid 2.6s, --mid2 2.6s, --ground 2.6s, --road 2.6s;
 }

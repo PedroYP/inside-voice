@@ -319,7 +319,8 @@ export class Story {
       const said = this.demoSays.shift() ?? word.target;
       await wait(900);
       this.busy("The network is listening");
-      return this.engine.sample(word, said);
+      this.stage.rest(true);
+      return this.engine.sample(word, said).finally(() => this.stage.rest(false));
     }
     let turn = new AbortController();
     const quit = () => turn.abort();
@@ -330,11 +331,13 @@ export class Story {
       try {
         this.stage.startTake();
         await wait(260); // let the guide's last sound fade before we listen
-        const a = await this.engine.listen(word, (on) => { if (!on) this.busy("Drawing your tongue"); }, turn.signal);
+        const a = await this.engine.listen(word, (on) => { this.stage.rest(!on); if (!on) { this.stage.stopTake(); this.busy("Drawing your tongue"); } }, turn.signal);
+        this.stage.rest(false);
         clearTimeout(nudge);
         return a;
       } catch (e) {
         clearTimeout(nudge);
+        this.stage.rest(false);
         if (this.stop.signal.aborted) throw e;
         turn = new AbortController();
         await new Promise<void>((r) => { const a = new Audio(`${import.meta.env.BASE_URL}voice/w_${word.id}.mp3`); a.onended = a.onerror = () => r(); a.play().catch(() => r()); });

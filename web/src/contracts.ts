@@ -98,6 +98,8 @@ export interface Stage {
   resume(): void;
   /** Where the mouth should sit on screen, 0 to 1 from the left and from the top. */
   place(x: number, y: number): void;
+  /** While the network works, draw less and leave the processor to it. */
+  rest(on: boolean): void;
   /** Recording mode: only the area from the nose to the chin is ever drawn. */
   setPrivateCrop(on: boolean): void;
   dispose(): void;
