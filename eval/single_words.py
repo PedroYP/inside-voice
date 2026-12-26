@@ -4,7 +4,7 @@ usage: single_words.py run <shard> <n>   then   single_words.py score"""
 import glob, os, sys
 import numpy as np, soundfile as sf
 from scipy.signal import butter, filtfilt, resample_poly
-SET = os.environ.get("SET", "synth")  # synth: ten Kokoro voices, used to choose the rule. eleven: twelve other voices, only to test it
+SET = os.environ.get("SET", "synth")  # synth: ten Kokoro voices, used to choose the rule. eleven: twelve other voices. final: nine more, first heard after the last change
 B, A = butter(5, 10, fs=50); SR = 16000; HOP = 160
 FRONT = "tape tub tool deer tea date tar toast".split(); BACK = "cape cub corn gear key gate car coast".split()
 def load(p):

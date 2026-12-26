@@ -1,7 +1,18 @@
 # What we measured
 
-Speech: the TIMIT sample shipped with NLTK, 16 adult English speakers, 160 sentences, 490 s.
-No children, no disordered speech. Phone labels tell us what was said, not where the tongue really was.
+## In short, for the rule we ship
+
+| Who | Words | Right when it answers | Answers | Kind of test |
+|---|---|---|---|---|
+| **30 children, 6 to 11 years**, saying *tap, cap, gap* | 174 | **89.3 %** | 91 % | real recordings, analysis added after the first look |
+| **25 children, 5 to 12 years**, eight T/D words and *kitchen* | 220 | **86.3 %** | 83 % | real recordings, everything fixed before the run |
+| 9 synthetic adult voices, whole path on single words | 108 | 100 % | 94 % | voices first heard after the last change |
+| 16 adults, sounds inside sentences | 219 | 98.6 % | 92 % | real recordings, cut chosen on the same speakers |
+
+Worst known case: children saying T before "ee" (*tea, teeth*). Details in section 9.
+Nobody here had a speech disorder, and labels tell us what was said, not where the tongue really was.
+
+Sections 1 to 7 use the TIMIT sample shipped with NLTK: 16 adult English speakers, 160 sentences, 490 s.
 
 ## 1. Decision gate, fixed before running the real weights (`gate.py`): 3 of 5
 
@@ -83,3 +94,59 @@ So the product compares each person's K with **their own T** instead (cut 1.5 un
 | 6 + 6 words | 0.0 % | 0.0 % | 98.0 % answering 95 % |
 
 "K replaced by T" is **simulated** with the same adults' own T and D sounds. No real misarticulated speech was used, and the cut was chosen on these same speakers.
+
+## 8. The whole path on single words (`single_words.py`)
+
+Same steps as the app: find the word by loudness, take the tongue 20 to 100 ms after it starts, compare with this person's own T from *tape, tub, tool, deer*. Synthetic adult voices.
+
+| Set | Used for | Always answers | With "not sure" | Answers |
+|---|---|---|---|---|
+| 10 Kokoro voices, 120 words | choosing the rule | 98.3 % | 98.3 % | 98 % |
+| 12 ElevenLabs voices, 144 words | first test, rule untouched | 97.9 % | 100 % | 92 % |
+| the same 12, after lowering the cut before "ee" (*key, tea, gear, deer*) | not independent for those four words | 97.9 % | 100 % | 95 % |
+| **9 more ElevenLabs voices, 108 words, British and Australian accents included** | **final test, scored once** | **98.1 %** | **100 %** | **94 %** |
+
+Final rule: `lift` = back height minus tip height, in the speaker's own units, minus the median of the same number in their own T/D. Back above 0.9, "not sure" within 0.3. Before "ee": 0.7 and 0.2.
+
+## 9. Children (`children.py`)
+
+[UltraSuite UXTD](https://ultrasuite.github.io/): typically developing children recorded in Scotland. Evaluation only.
+Fixed before the first run: the network, the word start, the frames, the cuts, and what we would say (85 % or more: we report it as working with its number; less: we say adults only).
+
+**Planned test.** Children with at least three other T/D words to compare with: 25 children, 220 words.
+
+| | Always answers | With "not sure" | Answers |
+|---|---|---|---|
+| All | 84.1 % | **86.3 %** | 83 % |
+| 8 to 12 years, 21 children | 84.8 % | 86.8 % | 82 % |
+| Under 8, 4 children | 80.6 % | 83.9 % | 86 % |
+| *kitchen*, the only K word here | 84.0 % | 90.9 % | 88 % |
+| *tap, duck, tiger, tomato, toothbrush* | 92 to 96 % | 94 to 96 % | 72 to 100 % |
+| *toe* | 79.2 % | 76.5 % | 71 % |
+| ***tea*** | 70.8 % | **66.7 %** | 62 % |
+| ***teeth*** | 56.0 % | **50.0 %** | 72 % |
+
+Area under the curve 0.94. Before "ee" the whole tongue is already high, so some children's T looks like a K. That means the app can sometimes say "you got it" to a child who said *tea*.
+We looked for a better time window on the synthetic voices and found none, and we did not tune anything on the children, so the rule stays as it was.
+
+**Added afterwards.** The other children said only *tap, cap* and *gap*, the same kind of pair as in the app, with one or two other *tap*s to compare with: 30 children, 174 words.
+
+| | Always answers | With "not sure" | Answers |
+|---|---|---|---|
+| All | 85.1 % | **89.3 %** | 91 % |
+| 8 years and older, 19 children | 89.5 % | 93.4 % | 93 % |
+| Under 8, 11 children | 76.7 % | 81.1 % | 88 % |
+| K and G | | 88.6 % | |
+| T | | 90.7 % | |
+
+Not the same as the app: calibration used word lists, there were fewer own T words, and these children do not swap K and T.
+
+## 10. The app itself
+
+| Check | Result |
+|---|---|
+| Browser network and filter against the Python reference | r = 0.995, worst channel 0.98 |
+| A robot visitor with a synthetic voice plays everything, camera on (`tools/robot.mjs`) | 14 of 14 words caught without a tap, from the first sentence to the sea |
+| Redmi Note 11 Pro+ 5G, demo mode | 50 frames per second, 1.5 to 1.7 s from word to replay |
+| Not measured yet | live use by a real person on camera, noisy rooms, other phones |
+

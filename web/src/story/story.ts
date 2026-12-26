@@ -151,7 +151,7 @@ export class Story {
         const next = new FaceStage();
         this.stage.dispose();
         this.stage = next;
-        try { next.place(wide ? 0.58 : 0.5, wide ? 0.42 : 0.36); next.covered = 0.27; this.root.dataset.mode = "camera"; await next.mount(this.el.stage, "camera"); }
+        try { next.place(wide ? 0.47 : 0.5, wide ? 0.38 : 0.36); next.covered = 0.27; this.root.dataset.mode = "camera"; await next.mount(this.el.stage, "camera"); }
         catch { next.dispose(); this.mode = "voice"; delete this.root.dataset.mode; this.stage = new FaceStage(); await this.stage.mount(this.el.stage, "head"); this.hint("No camera, no problem: this head will move with your voice."); setTimeout(() => this.hint(null), 4500); }
         next.setPrivateCrop(this.crop && this.mode === "camera");
         this.root.querySelector('[data-do="crop"]')!.setAttribute("aria-pressed", String(this.crop));
@@ -160,7 +160,7 @@ export class Story {
     this.stage.resume();
     this.stage.showTarget(null);
     void this.go("door", "cut");
-    if (this.mode !== "camera") { this.stage.place(wide ? 0.6 : 0.42, wide ? 0.4 : 0.37); this.stage.voice = () => this.engine.loudness; }
+    if (this.mode !== "camera") { this.stage.place(wide ? 0.44 : 0.42, wide ? 0.37 : 0.37); this.stage.voice = () => this.engine.loudness; }
     void this.stage.openCheek(0, 500);
     this.stage.onFace((s) => this.hint(s === "turn-a-little" ? "Turn your head a little to one side" : s === "lost" || (s === "searching" && this.mode === "camera") ? "Come into the picture" : null));
     await this.loading();
@@ -266,15 +266,15 @@ export class Story {
       this.el.world.classList.remove("locked-shake"); void this.el.world.offsetWidth; this.el.world.classList.add("locked-shake");
       await speak(line);
       if (i === 0 && both && word.other) await this.other({ id: word.other, target: "front" }, place);
-      await this.until(word, place, i);
+      const made = await this.until(word, place, i);
       this.clear();
       effect("open");
       this.el.flash.classList.remove("go"); void this.el.flash.offsetWidth; this.el.flash.classList.add("go");
       if (i === 0) this.el.world.classList.add("door-open");
       if (i === 1) this.el.world.classList.add("gate-open");
       if (i === 2) this.el.world.classList.add("in-car");
-      this.show("won", `<p class="caption">${text("back")}</p><div class="row" style="justify-content:center">${picture(word.id)}<p class="word">${big(word.id)}</p></div>`);
-      await speak("back");
+      this.show("won", `<p class="caption">${made ? text("back") : "We'll come back to this one."}</p><div class="row" style="justify-content:center">${picture(word.id)}<p class="word">${big(word.id)}</p></div>`);
+      if (made) await speak("back"); else await wait(1200);
       await wait(300);
     }
     await this.sea();
@@ -284,20 +284,22 @@ export class Story {
   private async other(word: Word, place: Place): Promise<void> {
     this.stage.showTarget("front");
     const a = await this.take(word, "Say it first with the front", "front");
-    if (a.verdict?.kind === "front") { this.pair.front = a; await this.see(a); this.drop(word.id, place); await wait(900); }
+    if (a?.verdict?.kind === "front") { this.pair.front = a; await this.see(a); this.drop(word.id, place); await wait(900); }
     this.clear();
   }
 
-  private async until(word: Word, place: Place, step: number): Promise<void> {
+  /** True when the word was made. Nobody stays locked at a door: after three tries there is a way around. */
+  private async until(word: Word, place: Place, step: number): Promise<boolean> {
     for (let tries = 0; ; tries++) {
       this.stage.showTarget("back");
-      const a = await this.take(word, tries ? text("cue") : "Say it out loud", "back", tries > 0);
+      const a = await this.take(word, tries ? text("cue") : "Say it out loud", "back", tries > 0, tries > 2);
+      if (!a) { this.clear(); return false; }
       const kind = a.verdict?.kind;
-      if (kind === "unsure" || !kind) { this.stage.stopTake(); this.show("again", `<p class="caption">${text("again")}</p>`); await speak("again"); if (tries > 6) return; continue; }
+      if (kind === "unsure" || !kind) { this.stage.stopTake(); this.show("again", `<p class="caption">${text("again")}</p>`); await speak("again"); continue; }
       // First we show the movement every time. Later only the object, and the replay when asked.
       if (step < 2 || kind === "front") await this.see(a);
       this.clear();
-      if (kind === "back") { if (!this.pair.back || (tries && !this.pair.front)) this.pair.back = a; return; }
+      if (kind === "back") { if (!this.pair.back || (tries && !this.pair.front)) this.pair.back = a; return true; }
       if (!this.pair.back) this.pair.front = a;
       this.drop(word.other!, place);
       this.show("other", `<p class="caption">${text(word.other as Line)}</p><div class="row" style="justify-content:center">${picture(word.other!)}<p class="word front">${big(word.other!)}</p></div>`);
@@ -311,10 +313,10 @@ export class Story {
   private demoSays: Contact[] = [];
 
   /** One word, from the microphone or from the sample voice. */
-  private async take(word: Word, status: string, target: Contact, help = false): Promise<Attempt> {
+  private async take(word: Word, status: string, target: Contact, help = false, around = false): Promise<Attempt | null> {
     const demo = this.mode === "demo";
     const p = this.show("say", `<div class="row"><div style="flex:1"><p class="word ${target}">${big(word.id)}</p><p class="cue" style="${target === "front" ? "color:var(--coral)" : ""}">${help ? text("cue") : target === "back" ? "Touch the back" : "Touch the front"}</p></div>${picture(word.id)}</div>
-      <div class="row" style="margin-top:10px"><div class="mic ${demo ? "off" : ""}">${icon.mic}</div><p class="status" style="flex:1;text-align:left">${demo ? "Sample voice (synthetic)" : status}</p>${demo ? "" : `<button class="link" data-hear>Hear it</button>`}</div>`);
+      <div class="row" style="margin-top:10px"><div class="mic ${demo ? "off" : ""}">${icon.mic}</div><p class="status" style="flex:1;text-align:left">${demo ? "Sample voice (synthetic)" : status}</p>${demo ? "" : `<button class="link" data-hear>Hear it</button>`}</div>${around && !demo ? `<button class="link" data-around>Go around it</button>` : ""}`);
     if (demo) {
       const said = this.demoSays.shift() ?? word.target;
       await wait(900);
@@ -322,10 +324,12 @@ export class Story {
       this.stage.rest(true);
       return this.engine.sample(word, said).finally(() => this.stage.rest(false));
     }
-    let turn = new AbortController();
+    let turn = new AbortController(), left = false;
     const quit = () => turn.abort();
     this.stop.signal.addEventListener("abort", quit);
     p.querySelector<HTMLElement>("[data-hear]")!.onclick = () => { turn.abort(); };
+    const way = p.querySelector<HTMLElement>("[data-around]");
+    if (way) way.onclick = () => { left = true; turn.abort(); };
     for (;;) {
       const nudge = setTimeout(() => { const s = p.querySelector(".status"); if (s) s.textContent = "Still here. Say it a little louder."; }, 9000);
       try {
@@ -339,6 +343,7 @@ export class Story {
         clearTimeout(nudge);
         this.stage.rest(false);
         if (this.stop.signal.aborted) throw e;
+        if (left) { this.stage.stopTake(); return null; }
         turn = new AbortController();
         await new Promise<void>((r) => { const a = new Audio(`${import.meta.env.BASE_URL}voice/w_${word.id}.mp3`); a.onended = a.onerror = () => r(); a.play().catch(() => r()); });
       }
@@ -409,7 +414,7 @@ export class Story {
       for (let i = 0; i < 6; i++) {
         const w = pool[(from + i) % pool.length];
         this.stage.showTarget(block ? null : "back");
-        const a = await this.take(w, `Word ${i + 1} of 6`, "back");
+        const a = (await this.take(w, `Word ${i + 1} of 6`, "back"))!;
         const kind = a.verdict?.kind;
         if (kind === "back") { hits++; effect("got"); } else effect("plop");
         dots.push(kind === "back" ? "on" : "");

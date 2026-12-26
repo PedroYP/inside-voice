@@ -8,11 +8,14 @@ export const grownUps = `<h2>For grown-ups</h2>
 <li>The word pairs (key and tea) follow a published therapy method where saying the other word gets you the other object.</li></ul>
 <h3>What we measured</h3>
 <table><tr><th>Test</th><th>Right, when it answers</th><th>Answers</th></tr>
-<tr><td>T or K inside sentences, 16 adults, real recordings</td><td>98.6%</td><td>92%</td></tr>
-<tr><td>Single words from start to finish, 12 synthetic adult voices</td><td>100%</td><td>95%</td></tr></table>
+<tr><td>30 children, 6 to 11 years, real recordings of tap, cap and gap</td><td>89%</td><td>91%</td></tr>
+<tr><td>25 children, 5 to 12 years, real recordings of longer word lists</td><td>86%</td><td>83%</td></tr>
+<tr><td>16 adults, real recordings of sentences</td><td>98.6%</td><td>92%</td></tr>
+<tr><td>9 synthetic voices, from start to finish</td><td>100%</td><td>94%</td></tr></table>
+<p>It is weakest with T before "ee", as in <i>tea</i>, and with children under 8. Then it can say "you got it" when the T was still in front, so trust your own ears too. The children in these recordings do not swap the two sounds.</p>
 <h3>What it is not</h3>
 <ul><li>It is <b>not a medical device</b>, a diagnosis or a replacement for a speech therapist.</li>
-<li>It has <b>not been tried with children</b> yet. The published evidence that seeing the tongue helps comes from ultrasound in clinics, not from this method.</li>
+<li>No child has <b>used it</b> yet. We only tested it on recordings. The published evidence that seeing the tongue helps comes from ultrasound in clinics, not from this method.</li>
 <li>It only listens to K, G, T and D at the start of a word.</li></ul>
 <h3>Privacy</h3>
 <p>Sound and picture stay in this page's memory and disappear when you close it. There is no account, no server that listens and no recording.</p>
@@ -20,5 +23,6 @@ export const grownUps = `<h2>For grown-ups</h2>
 <ul><li>Word pairs: <a href="https://doi.org/10.1044/jshd.4601.97" target="_blank" rel="noreferrer">Weiner, 1981</a></li>
 <li>Blocks of six, moving on at five: <a href="https://doi.org/10.1044/2018_LSHSS-18-0081" target="_blank" rel="noreferrer">Preston and others, 2019</a></li>
 <li>Four chances per sound in the check: <a href="https://doi.org/10.1044/2014_LSHSS-13-0054" target="_blank" rel="noreferrer">Kirk and Vigeland, 2015</a></li>
+<li>Children's recordings: <a href="https://ultrasuite.github.io/" target="_blank" rel="noreferrer">UltraSuite, 2018</a></li>
 <li>Comparing K with the child's own T: <a href="https://doi.org/10.1044/2020_JSLHR-20-00373" target="_blank" rel="noreferrer">Cleland and Scobbie, 2021</a></li></ul>
 <button class="btn" data-do="close">Close</button>`;

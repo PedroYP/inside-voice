@@ -302,9 +302,10 @@ export class FaceStage implements Stage {
   }
 
   private placeMouth(face: Face): void {
-    const yaw = yawOf(face.pose);
-    if (Math.abs(yaw) > 0.12) this.side = yaw > 0 ? -1 : 1;
-    const want = -this.side * clamp(Math.abs(yaw) + 0.5, 0.95, 1.32);
+    // Turned towards the viewer, not towards the picture plane: they differ when the face is at the side of the picture.
+    const yaw = yawOf(face.pose), e = face.pose.elements, aside = Math.atan2(-e[12], -e[14]), seen = yaw - aside;
+    if (Math.abs(seen) > 0.12) this.side = seen > 0 ? -1 : 1;
+    const want = aside - this.side * clamp(Math.abs(seen) + 0.5, 0.95, 1.32);
     this.holder.matrixAutoUpdate = false;
     this.holder.matrix.copy(face.pose)
       .multiply(new THREE.Matrix4().makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z))

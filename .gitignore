@@ -17,6 +17,9 @@ recordings/
 *.webm
 *.mp4
 *.mov
+# Synthetic voices that belong to the product: nobody's real voice
+!web/public/voice/*.mp3
+!web/public/samples/*.wav
 
 # Model weights
 models/
