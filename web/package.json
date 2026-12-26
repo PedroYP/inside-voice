@@ -1,1 +1,24 @@
-{"name":"inside-voice","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"vite --port 5173 --strictPort","build":"tsc --noEmit && vite build","preview":"vite preview"},"dependencies":{"@mediapipe/tasks-vision":"^1.5.0","onnxruntime-web":"^1.31.1"},"devDependencies":{"typescript":"^7.1.2","vite":"^8.4.6"}}
+{
+  "name": "inside-voice",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "assets": "node assets.mjs",
+    "dev": "npm run assets && vite --port 5173 --strictPort",
+    "build": "npm run assets && tsc -p . && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/grandstander": "^6.0.0",
+    "@fontsource/atkinson-hyperlegible": "^6.0.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "onnxruntime-web": "^1.31.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

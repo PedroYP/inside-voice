@@ -45,3 +45,6 @@ dist/
 .DS_Store
 Thumbs.db
 web/public/model/
+# Copied from node_modules by `npm run assets`
+web/public/ort/
+web/public/mediapipe/

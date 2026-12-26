@@ -1,0 +1,470 @@
+/**
+ * The face, the see-through cheek and the tongue inside it.
+ * One frame = picture of the face + where the face is + shape of the tongue. The same drawing code serves live video, replays and the porcelain head.
+ */
+import * as THREE from "three";
+import type { FaceLandmarker } from "@mediapipe/tasks-vision";
+import type { Attempt, Contact, FaceState, Point, Stage } from "../contracts";
+import { type Face, findFace, openFaceFinder, yawOf } from "./face";
+import { CANON, Head, OVAL, TRIANGLES } from "./head";
+import { Mouth, type Pose, RESTING } from "./mouth";
+
+/** MediaPipe's virtual camera. */
+const FOV = 63;
+/** The mouth hangs from the front teeth and turns further than the face, so the tongue shows through the cheek. */
+const PIVOT = new THREE.Vector3(0, -4.3, 4.7);
+const KEEP = 72;
+
+interface Shot { t: number; picture: ImageBitmap | null; face: Face }
+interface View { x: number; y: number; w: number; h: number }
+interface Flash { at: Contact; amount: number }
+
+const ease = (k: number) => k * k * (3 - 2 * k);
+const clamp = THREE.MathUtils.clamp;
+
+export class FaceStage implements Stage {
+  private host!: HTMLElement;
+  private canvas = document.createElement("canvas");
+  private gl!: THREE.WebGLRenderer;
+  private video: HTMLVideoElement | null = null;
+  private finder: FaceLandmarker | null = null;
+  private head: Head | null = null;
+  private headShot!: THREE.WebGLRenderTarget;
+  private inside!: THREE.WebGLRenderTarget;
+  private skin!: THREE.WebGLRenderTarget;
+  private camera = new THREE.PerspectiveCamera(FOV, 4 / 3, 1, 1000);
+  private mouthScene = new THREE.Scene();
+  private mouth = new Mouth();
+  private holder = new THREE.Group();
+  private skinScene = new THREE.Scene();
+  private skinMesh!: THREE.Mesh;
+  private quad!: THREE.Mesh;
+  private quadScene = new THREE.Scene();
+  private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private live!: THREE.Texture;
+  private stills: [THREE.Texture, THREE.Texture] = [new THREE.Texture(), new THREE.Texture()];
+  private size = { w: 640, h: 480 };
+  private face: Face | null = null;
+  private seenAt = 0;
+  /** Which cheek faces us: 1 is the face's own left. */
+  private side: 1 | -1 = 1;
+  private view: View | null = null;
+  private zoom = 0;
+  private open = 0;
+  private opening: { from: number; to: number; start: number; ms: number; done: () => void } | null = null;
+  private target: Contact | null = null;
+  private listeners = new Set<(s: FaceState) => void>();
+  private state: FaceState = "searching";
+  private crop = false;
+  private taking = false;
+  private grabbing = false;
+  private take: Shot[] = [];
+  private kept = new WeakMap<Attempt, Shot>();
+  private director: ((now: number) => boolean) | null = null;
+  private stopped = false;
+  private sound: AudioContext | null = null;
+  private lastFind = 0;
+  /** Moves the jaw of the porcelain head while someone speaks. */
+  voice: () => number = () => 0;
+
+  async mount(host: HTMLElement, source: "camera" | "head"): Promise<void> {
+    this.host = host;
+    this.canvas.className = "stage-canvas";
+    host.append(this.canvas);
+    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    this.gl.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+    this.gl.autoClear = false;
+    this.inside = new THREE.WebGLRenderTarget(720, 720, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    this.skin = new THREE.WebGLRenderTarget(192, 192);
+    this.holder.add(this.mouth.group);
+    const key = new THREE.DirectionalLight(0xfff4e8, 2.7), low = new THREE.DirectionalLight(0xffb8a4, 0.9);
+    key.position.set(-4, 9, 10);
+    low.position.set(3, -6, 6);
+    this.mouthScene.add(this.holder, key, low, new THREE.HemisphereLight(0xffeee6, 0x8a3038, 1.5));
+    this.build();
+    if (source === "camera") await this.startCamera();
+    else {
+      this.size = { w: 900, h: 900 };
+      this.head = new Head();
+      this.headShot = new THREE.WebGLRenderTarget(1300, 1300, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+      this.live = this.headShot.texture;
+      this.side = -1;
+    }
+    this.camera.aspect = this.size.w / this.size.h;
+    this.camera.updateProjectionMatrix();
+    new ResizeObserver(() => this.fit()).observe(host);
+    this.fit();
+    this.gl.setAnimationLoop((now) => this.frame(now));
+  }
+
+  private async startCamera(): Promise<void> {
+    const portrait = innerHeight > innerWidth;
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: portrait ? 720 : 1280 }, height: { ideal: portrait ? 960 : 720 }, frameRate: { ideal: 30 } } });
+    const v = (this.video = document.createElement("video"));
+    v.playsInline = v.muted = true;
+    v.srcObject = stream;
+    await v.play();
+    this.size = { w: v.videoWidth, h: v.videoHeight };
+    this.live = new THREE.VideoTexture(v);
+    this.live.colorSpace = THREE.NoColorSpace; // the shader decodes it, the same way for video and stills
+    this.finder = await openFaceFinder();
+  }
+
+  private build(): void {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(468 * 3), 3));
+    const edge = new Set(OVAL), w = new Float32Array(468);
+    const near = new Map<number, number[]>();
+    for (let i = 0; i < TRIANGLES.length; i += 3) for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) if (a !== b) near.set(TRIANGLES[i + a], [...(near.get(TRIANGLES[i + a]) ?? []), TRIANGLES[i + b]]);
+    for (let i = 0; i < 468; i++) w[i] = edge.has(i) ? 0 : near.get(i)?.some((n) => edge.has(n)) ? 0.75 : 1;
+    g.setAttribute("w", new THREE.BufferAttribute(w, 1));
+    g.setIndex(TRIANGLES);
+    this.skinMesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, depthTest: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      vertexShader: "attribute float w; varying float k; void main(){ k = w; gl_Position = vec4(position.xy, 0., 1.); }",
+      fragmentShader: "varying float k; void main(){ gl_FragColor = vec4(k, k, k, 1.); }",
+    }));
+    this.skinMesh.frustumCulled = false;
+    this.skinScene.add(this.skinMesh);
+
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      depthTest: false,
+      uniforms: { a: { value: null }, b: { value: null }, mixAB: { value: 0 }, inside: { value: this.inside.texture }, skin: { value: this.skin.texture }, view: { value: new THREE.Vector4(0, 0, 1, 1) }, toPlane: { value: new THREE.Matrix3() }, open: { value: 0 }, time: { value: 0 }, texel: { value: new THREE.Vector2() }, seen: { value: 0 }, dim: { value: 0 }, raw: { value: 0 } },
+      vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }",
+      fragmentShader: `
+        varying vec2 v; uniform sampler2D a, b, inside, skin; uniform float mixAB, open, time, seen, dim, raw; uniform vec4 view; uniform mat3 toPlane; uniform vec2 texel;
+        vec3 face(vec2 p){ vec3 c = mix(texture2D(a, p).rgb, texture2D(b, p).rgb, mixAB); return mix(c, pow(c, vec3(2.2)), raw); }
+        float wob(float t){ return sin(t * 3. + time * 1.1) * .5 + sin(t * 5. - time * .8) * .3 + sin(t * 2. + 1.7) * .2; }
+        void main(){
+          vec2 p = view.xy + v * view.zw;
+          vec3 c = face(clamp(p, 0., 1.));
+          float room = 1. - .45 * dim;
+          float m = 0., rim = 0.;
+          if (open > .001 && seen > .5) {
+            vec3 q = toPlane * vec3(p * 2. - 1., 1.); vec2 s = q.xy / q.z;           // centimetres on the middle plane of the mouth: depth, height
+            vec2 e = (s - vec2(1.7, -4.35)) / vec2(4.0, 3.05);
+            float ang = atan(e.y, e.x), r = pow(pow(abs(e.x), 2.25) + pow(abs(e.y), 2.25), .4444);
+            float edge = open * (1.02 + .035 * wob(ang));
+            float inFace = smoothstep(.05, .7, texture2D(skin, p).r);
+            m = smoothstep(edge, edge - .10, r) * inFace * smoothstep(0., .12, open);
+            rim = smoothstep(.034, .008, abs(r - edge + .045)) * inFace * open;
+            float glow = smoothstep(edge + .35, edge, r) * (1. - m) * inFace * open;
+            vec4 i = texture2D(inside, v);
+            float deep = smoothstep(1.05, .15, r);
+            vec3 cave = mix(vec3(.10, .012, .03), vec3(.26, .035, .055), deep);
+            vec3 x = mix(cave, i.rgb, i.a);
+            // What is left of the skin: its shine and its lines, so it still reads as this face.
+            vec3 soft = (face(p + texel * vec2(7., 0.)) + face(p - texel * vec2(7., 0.)) + face(p + texel * vec2(0., 7.)) + face(p - texel * vec2(0., 7.))) * .25;
+            float lines = dot(c - soft, vec3(.333));
+            x += clamp(lines, -.12, .2) * .55 + c * .07;
+            x *= mix(.55, 1., smoothstep(edge, edge - .28, r));
+            c = mix(c, x, m);
+            c += vec3(1., .62, .45) * glow * .22;
+            c = mix(c, vec3(1., .93, .82), rim * .85);
+            room = mix(room, 1., max(m, rim));
+          }
+          c *= room;
+          vec2 f = v - .5; c *= 1. - dot(f, f) * .35;
+          gl_FragColor = vec4(c, 1.);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.quad.frustumCulled = false;
+    this.quadScene.add(this.quad);
+  }
+
+  private fit(): void {
+    const r = this.host.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    this.gl.setSize(r.width, r.height, false);
+    const long = Math.min(900, Math.max(r.width, r.height) * Math.min(devicePixelRatio, 1.4));
+    const k = long / Math.max(r.width, r.height);
+    this.inside.setSize(Math.round(r.width * k), Math.round(r.height * k));
+    this.view = null;
+  }
+
+  onFace(f: (s: FaceState) => void): () => void { this.listeners.add(f); f(this.state); return () => this.listeners.delete(f); }
+  private say(s: FaceState): void { if (s !== this.state) { this.state = s; for (const f of this.listeners) f(s); } }
+
+  openCheek(amount: number, ms = 900): Promise<void> {
+    this.opening?.done();
+    return new Promise((done) => { this.opening = { from: this.open, to: amount, start: performance.now(), ms, done }; });
+  }
+  showTarget(t: Contact | null): void { this.target = t; this.mouth.showTarget(t); }
+  setPrivateCrop(on: boolean): void { this.crop = on; this.view = null; }
+  startTake(): void { this.drop(); this.taking = true; }
+  stopTake(): void { this.taking = false; }
+  private drop(): void { for (const s of this.take) s.picture?.close(); this.take = []; }
+
+  private grab(now: number): void {
+    if (!this.taking || !this.face) return;
+    const face: Face = { points: this.face.points.slice(), pose: this.face.pose.clone() };
+    const keep = (picture: ImageBitmap | null) => {
+      this.take.push({ t: now, picture, face });
+      if (this.take.length > KEEP) this.take.shift()?.picture?.close();
+    };
+    if (!this.video) return void keep(null);
+    if (this.grabbing) return;
+    this.grabbing = true;
+    const h = Math.min(720, this.size.h);
+    createImageBitmap(this.video, { resizeHeight: h, resizeWidth: Math.round((h * this.size.w) / this.size.h), imageOrientation: "flipY" }).then(keep, () => {}).finally(() => { this.grabbing = false; });
+  }
+
+  /** Where the picture looks: x, y, w, h in 0..1 of the image, y up. Already the shape of the screen. */
+  private aim(face: Face | null, jump: boolean): View {
+    const box = this.canvas.width / this.canvas.height, img = this.size.w / this.size.h;
+    let h = 1, w = box / img;
+    if (w > 1) { h = 1 / w; w = 1; }
+    let cx = 0.5, cy = 0.5;
+    const ratio = w / h;
+    if (face) {
+      const p = (i: number) => [face.points[i * 3], 1 - face.points[i * 3 + 1]];
+      const nose = p(2), chin = p(152), mouth = p(14), near = p(this.side > 0 ? 435 : 215);
+      const tall = Math.abs(nose[1] - chin[1]);
+      if (this.crop) {
+        // Recording mode never shows anything above the nose.
+        const top = nose[1] - tall * 0.02;
+        h = Math.min(h, tall * 1.45); w = h * ratio;
+        cy = top - h / 2; cx = (mouth[0] + near[0]) / 2;
+      } else {
+        const wide = Math.min(h, Math.max(tall * 4.1, h * 0.62)), close = Math.min(h, tall * 2.3);
+        h = wide + (close - wide) * this.zoom; w = h * ratio;
+        const lean = this.head ? 0.62 : 0.3 + 0.2 * this.zoom;
+        cx = mouth[0] * (1 - lean) + near[0] * lean;
+        cy = mouth[1] + tall * 0.55 * (1 - this.zoom);
+      }
+    }
+    if (!this.crop) { cx = clamp(cx, w / 2, 1 - w / 2); cy = clamp(cy, h / 2, 1 - h / 2); }
+    const goal = { x: cx - w / 2, y: cy - h / 2, w, h };
+    if (!this.view || jump) this.view = goal;
+    else { const k = this.crop ? 1 : 0.12; for (const n of ["x", "y", "w", "h"] as const) this.view[n] += (goal[n] - this.view[n]) * k; }
+    return this.view;
+  }
+
+  private placeMouth(face: Face): void {
+    const yaw = yawOf(face.pose);
+    if (Math.abs(yaw) > 0.12) this.side = yaw > 0 ? -1 : 1;
+    const want = -this.side * clamp(Math.abs(yaw) + 0.5, 0.95, 1.32);
+    this.holder.matrixAutoUpdate = false;
+    this.holder.matrix.copy(face.pose)
+      .multiply(new THREE.Matrix4().makeTranslation(PIVOT.x, PIVOT.y, PIVOT.z))
+      .multiply(new THREE.Matrix4().makeRotationY(want - yaw))
+      .multiply(new THREE.Matrix4().makeTranslation(-PIVOT.x, -PIVOT.y, -PIVOT.z));
+    this.holder.matrixWorldNeedsUpdate = true;
+    const p = face.points, gap = Math.abs(p[14 * 3 + 1] - p[13 * 3 + 1]), tall = Math.abs(p[152 * 3 + 1] - p[2 * 3 + 1]) || 1;
+    this.mouth.setJaw(clamp((gap / tall - 0.05) * 5, 0, 1.4));
+    this.mouth.setNearSide(this.side > 0 ? "left" : "right");
+  }
+
+  private paint(o: { a: THREE.Texture; b?: THREE.Texture; mix?: number; face: Face | null; tongue: Pose; flash: Flash | null; now: number; open: number; jump?: boolean; part?: [number, number]; dim?: number }): void {
+    const u = (this.quad.material as THREE.ShaderMaterial).uniforms, view = this.aim(o.face, !!o.jump);
+    const W = this.canvas.width, H = this.canvas.height;
+    if (o.face && o.open > 0.001) {
+      this.placeMouth(o.face);
+      this.mouth.pose(o.tongue);
+      this.mouth.tick(o.now, o.flash);
+      const full = 1000;
+      this.camera.setViewOffset(full * this.camera.aspect, full, view.x * full * this.camera.aspect, (1 - view.y - view.h) * full, view.w * full * this.camera.aspect, view.h * full);
+      this.gl.setRenderTarget(this.inside);
+      this.gl.setClearColor(0x000000, 0);
+      this.gl.clear();
+      this.gl.render(this.mouthScene, this.camera);
+      this.camera.clearViewOffset();
+      // From the screen back to the middle plane of the mouth (x = 0), to know which pixels look into it.
+      const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.holder.matrix).elements;
+      (u.toPlane.value as THREE.Matrix3).set(m[8], m[4], m[12], m[9], m[5], m[13], m[11], m[7], m[15]).invert();
+      const s = this.skinMesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < 468; i++) s.setXYZ(i, o.face.points[i * 3] * 2 - 1, 1 - o.face.points[i * 3 + 1] * 2, 0);
+      s.needsUpdate = true;
+      this.gl.setRenderTarget(this.skin);
+      this.gl.setClearColor(0x000000, 1);
+      this.gl.clear();
+      this.gl.render(this.skinScene, this.flat);
+      this.gl.setRenderTarget(null);
+    }
+    u.a.value = o.a; u.b.value = o.b ?? o.a; u.mixAB.value = o.mix ?? 0;
+    u.view.value.set(view.x, view.y, view.w, view.h);
+    u.open.value = o.open; u.seen.value = o.face ? 1 : 0; u.time.value = o.now / 1000; u.dim.value = o.dim ?? 0; u.raw.value = this.video ? 1 : 0;
+    u.texel.value.set(1 / this.size.w, 1 / this.size.h);
+    if (o.part) {
+      const r = this.gl.getPixelRatio(), x = (o.part[0] * W) / r, w = ((o.part[1] - o.part[0]) * W) / r;
+      this.gl.setScissorTest(true); this.gl.setScissor(x, 0, w, H / r);
+      this.gl.render(this.quadScene, this.flat);
+      this.gl.setScissorTest(false);
+    } else this.gl.render(this.quadScene, this.flat);
+  }
+
+  private frame(now: number): void {
+    if (this.stopped) return;
+    if (this.opening) {
+      const o = this.opening, k = clamp((now - o.start) / Math.max(1, o.ms), 0, 1);
+      this.open = o.from + (o.to - o.from) * ease(k);
+      if (k === 1) { this.opening = null; o.done(); }
+    }
+    if (this.head) {
+      this.head.update(now, this.director ? this.jawNow : this.voice() * 0.9, this.camera);
+      this.gl.setRenderTarget(this.headShot);
+      this.gl.setClearColor(0x123a45, 1);
+      this.gl.clear();
+      this.gl.render(this.head.scene, this.camera);
+      this.gl.setRenderTarget(null);
+      this.face = { points: this.head.points, pose: this.head.pose };
+      this.seenAt = now;
+      this.say("ready");
+      this.grab(now);
+    } else if (this.video && this.finder && !this.director && now - this.lastFind > 45) {
+      this.lastFind = now;
+      const f = findFace(this.finder, this.video, now);
+      if (f) {
+        this.seenAt = now;
+        if (this.face) { // steadier than raw detection, still quick
+          for (let i = 0; i < f.points.length; i++) f.points[i] = this.face.points[i] + (f.points[i] - this.face.points[i]) * 0.65;
+          for (let i = 0; i < 16; i++) f.pose.elements[i] = this.face.pose.elements[i] + (f.pose.elements[i] - this.face.pose.elements[i]) * 0.5;
+        }
+        this.face = f;
+        this.say(Math.abs(yawOf(f.pose)) < 0.24 ? "turn-a-little" : "ready");
+        this.grab(now);
+      } else if (now - this.seenAt > 700) { this.face = null; this.say(this.state === "searching" ? "searching" : "lost"); }
+    }
+    if (this.director) { if (this.director(now)) return; this.director = null; }
+    this.zoom += (0 - this.zoom) * 0.08;
+    if (this.crop && !this.face) { this.gl.setClearColor(0x123a45, 1); this.gl.clear(); return; }
+    this.paint({ a: this.live, face: this.face, tongue: RESTING, flash: null, now, open: this.open });
+  }
+
+  private jawNow = 0;
+
+  /** Tongue at a moment of the attempt. The estimate decides where it touched; the drawing closes the last gap. */
+  private tongueAt(a: Attempt, t: number): Pose {
+    const f = a.frames, k = clamp((t - f[0].t) / 20, 0, f.length - 1.001), i = Math.floor(k), u = k - i;
+    const mixed = (p: Point, q: Point): Point => ({ x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u });
+    const pose = { tip: mixed(f[i].tip, f[i + 1].tip), blade: mixed(f[i].blade, f[i + 1].blade), dorsum: mixed(f[i].dorsum, f[i + 1].dorsum) };
+    const soft = (v: number) => (v < 0 ? v * 0.7 : v);
+    for (const p of [pose.tip, pose.blade, pose.dorsum]) p.y = soft(p.y);
+    if (a.verdict && a.verdict.kind !== "unsure") {
+      const near = Math.exp(-(((t - f[a.contactAt].t) / 55) ** 2));
+      const part = a.verdict.kind === "back" ? pose.dorsum : pose.tip;
+      part.y += Math.max(0, 2.6 - part.y) * near;
+      const other = a.verdict.kind === "back" ? pose.tip : pose.dorsum;
+      other.y -= Math.max(0, other.y - 0.35) * near * 0.8;
+      if (a.verdict.kind === "front") pose.blade.y = pose.blade.y * (1 - near * 0.5) + 0.5 * near * 0.5;
+    }
+    return pose;
+  }
+
+  private shotAt(t: number): { a: Shot; b: Shot; mix: number } | null {
+    const s = this.take;
+    if (!s.length) return null;
+    let i = s.findIndex((x) => x.t > t);
+    if (i < 0) i = s.length; 
+    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i)];
+    return { a, b, mix: b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0 };
+  }
+
+  private show(texture: THREE.Texture, picture: ImageBitmap | null): THREE.Texture {
+    if (!picture) return this.live;
+    if (texture.image !== picture) {
+      if ((texture.image as ImageBitmap | undefined)?.width !== picture.width) texture.dispose();
+      texture.image = picture; texture.flipY = false; texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter; texture.needsUpdate = true;
+    }
+    return texture;
+  }
+
+  private paintTake(a: Attempt, t: number, now: number, flash: Flash | null, dim: number, jump = false): void {
+    const s = this.shotAt(t);
+    const face = this.head || !s ? this.face : { points: s.a.face.points.map((v, i) => v + (s.b.face.points[i] - v) * s.mix), pose: blend(s.a.face.pose, s.b.face.pose, s.mix) };
+    const swap = this.stills[1].image === s?.a.picture && s?.a.picture;
+    if (swap) this.stills.reverse();
+    const A = s ? this.show(this.stills[0], s.a.picture) : this.live, B = s ? this.show(this.stills[1], s.b.picture) : this.live;
+    const i = clamp(Math.round((t - a.frames[0].t) / 20), 0, 49);
+    this.jawNow += (a.frames[i].loudness * 0.8 - this.jawNow) * 0.25;
+    this.paint({ a: A, b: B, mix: s?.mix ?? 0, face, tongue: this.tongueAt(a, t), flash, now, open: this.open, dim, jump });
+  }
+
+  async replay(attempt: Attempt, o: { speed?: number; holdMs?: number; onBeat?: (b: "start" | "slow" | "contact" | "end") => void } = {}): Promise<void> {
+    const speed = o.speed ?? 0.22, hold = o.holdMs ?? 1500, f = attempt.frames, touch = f[attempt.contactAt].t;
+    const last = f.findLastIndex((x) => x.loudness > 0.12), from = Math.max(f[0].t, touch - 260), to = Math.min(f[49].t, f[Math.max(last, attempt.contactAt + 10)].t + 60);
+    this.stopTake();
+    const k = this.shotAt(touch);
+    if (k) this.kept.set(attempt, { t: touch, face: { points: k.a.face.points.slice(), pose: k.a.face.pose.clone() }, picture: k.a.picture ? await createImageBitmap(k.a.picture) : null });
+    if (this.open < 0.9) void this.openCheek(1, 1000);
+    // Once at the speed it was said, then slowly up to the contact, hold, and out again.
+    this.play(attempt, from);
+    o.onBeat?.("start");
+    const real = to - from, slowIn = (touch - (touch - 200)) / speed, slowOut = 170 / (speed * 1.4);
+    const t1 = real + 350, t2 = t1 + slowIn, t3 = t2 + hold, t4 = t3 + slowOut;
+    let began = 0, beat = 0;
+    await new Promise<void>((done) => {
+      this.director = (now) => {
+        began ||= now;
+        const e = now - began;
+        this.zoom += ((e > real * 0.5 ? 1 : 0.35) - this.zoom) * 0.06;
+        if (e < t1) this.paintTake(attempt, Math.min(to, from + e), now, null, 0.15);
+        else if (e < t2) { if (beat < 1) { beat = 1; o.onBeat?.("slow"); } this.paintTake(attempt, touch - 200 + (e - t1) * speed, now, null, 0.55); }
+        else if (e < t3) {
+          if (beat < 2) { beat = 2; o.onBeat?.("contact"); }
+          const q = (e - t2) / hold;
+          this.paintTake(attempt, touch, now, attempt.verdict && attempt.verdict.kind !== "unsure" ? { at: attempt.verdict.kind, amount: Math.min(1, q * 8) * (1 - 0.55 * q) } : null, 0.7);
+        } else if (e < t4) this.paintTake(attempt, touch + (e - t3) * speed * 1.4, now, null, 0.4);
+        else { o.onBeat?.("end"); done(); return false; }
+        return true;
+      };
+    });
+  }
+
+  /** The contact of one attempt, still and close, until something else is asked. */
+  async compare(first: Attempt, last: Attempt): Promise<void> {
+    const a = this.kept.get(first), b = this.kept.get(last);
+    this.open = 1;
+    const start = performance.now();
+    const texA = new THREE.Texture(), texB = new THREE.Texture();
+    this.director = (now) => {
+      const k = ease(clamp((now - start - 500) / 1500, 0, 1)), split = 0.5;
+      this.zoom = 1;
+      const one = (at: Attempt, s: Shot | undefined, tex: THREE.Texture, part: [number, number]) => {
+        const touch = at.frames[at.contactAt].t, sway = Math.sin((now - start) / 520) * 0.5 + 0.5;
+        const kind = at.verdict?.kind;
+        this.view = null;
+        this.paint({ a: s ? this.show(tex, s.picture) : this.live, face: this.head ? this.face : (s?.face ?? this.face), tongue: this.tongueAt(at, touch + (1 - sway) * 70 * k), flash: kind && kind !== "unsure" ? { at: kind, amount: sway * 0.8 } : null, now, open: 1, part, dim: 0.35, jump: true });
+      };
+      one(first, a, texA, [0, split]);
+      one(last, b, texB, [split, 1]);
+      return true;
+    };
+    await new Promise((r) => setTimeout(r, 2200));
+  }
+
+  /** Back to the live picture. */
+  resume(): void { this.director = null; this.view = null; }
+
+  private play(a: Attempt, from: number): void {
+    const ctx = (this.sound ??= new AudioContext());
+    void ctx.resume();
+    const buf = ctx.createBuffer(1, a.audio.length, 16000);
+    let peak = 0.02;
+    for (const v of a.audio) peak = Math.max(peak, Math.abs(v));
+    buf.copyToChannel(a.audio.map((v) => (v / peak) * 0.8) as Float32Array<ArrayBuffer>, 0);
+    const n = ctx.createBufferSource();
+    n.buffer = buf;
+    n.connect(ctx.destination);
+    n.start(0, Math.max(0, (from - a.startedAt) / 1000));
+  }
+
+  dispose(): void {
+    this.stopped = true;
+    this.gl.setAnimationLoop(null);
+    this.drop();
+    (this.video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+    this.finder?.close();
+    this.gl.dispose();
+    this.canvas.remove();
+  }
+}
+
+function blend(a: THREE.Matrix4, b: THREE.Matrix4, k: number): THREE.Matrix4 {
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < 16; i++) m.elements[i] = a.elements[i] + (b.elements[i] - a.elements[i]) * k;
+  return m;
+}
+
+export { CANON };

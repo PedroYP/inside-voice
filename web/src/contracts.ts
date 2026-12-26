@@ -43,6 +43,8 @@ export interface Attempt {
   frames: TongueFrame[];
   /** Index in frames of the moment of contact. */
   contactAt: number;
+  /** Height of the back of the tongue minus height of the tip at the contact, in calibrated units. NaN when there was no clear word. */
+  lift: number;
   /** null until the tongue check is done: without this person's own T there is nothing to compare with. */
   verdict: Verdict | null;
   /** 16 kHz mono. Lives in memory only and is never stored or sent. */
@@ -54,14 +56,16 @@ export interface Attempt {
 export interface Engine {
   /** Downloads and opens the model. progress goes from 0 to 1. */
   load(progress: (done: number) => void): Promise<void>;
+  /** Asks for the microphone. */
+  open(): Promise<void>;
   /** Listens until it has enough speech to learn this speaker's range. Use calibrationPhrases: they contain no K, G or NG. */
   calibrate(progress: (done: number) => void, signal?: AbortSignal): Promise<void>;
   readonly calibrated: boolean;
   /** Compares the check words with each other and keeps this person's own T as the reference for every later verdict. */
-  check(attempts: Attempt[]): CheckResult;
+  check(attempts: Attempt[], words: Word[]): CheckResult;
   /** Waits for one word and returns it analysed. onVoice fires when speech starts and when it ends. */
   listen(word: Word, onVoice: (speaking: boolean) => void, signal?: AbortSignal): Promise<Attempt>;
-  /** Same analysis on a bundled voice sample, for people who will not turn on a microphone. */
+  /** Same network and same rule on a bundled synthetic voice, for people who will not turn on a microphone. */
   sample(word: Word, said: Contact): Promise<Attempt>;
   /** Current loudness, 0 to 1, for a live meter. */
   readonly loudness: number;
