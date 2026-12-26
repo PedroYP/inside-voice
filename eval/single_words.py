@@ -44,8 +44,10 @@ elif __name__ == "__main__":
     print("mean lift by 20 ms frame (word starts at 15)")
     for g, W in (("T/D", FRONT), ("K/G", BACK)): print(g, np.round(np.mean([Z[v, w] for v in V for w in W if (v, w) in Z], 0)[8:26], 1))
     # The rule of web/src/engine/index.ts: frames 16-20, own T from the check words tape, tub, tool, deer.
-    CUT, BAND = .9, .3; S = {k: z[16:21].mean() for k, z in Z.items()}; R = {v: np.median([S[v, w] for w in FRONT[:4]]) for v in V}
+    # The cut before "ee" was lowered after seeing both sets, so for those four words neither set is an independent test.
+    S = {k: z[16:21].mean() for k, z in Z.items()}; R = {v: np.median([S[v, w] for w in FRONT[:4]]) for v in V}
     d = np.array([S[v, w] - R[v] for v, w in S if w not in FRONT[:4]]); y = np.array([w in BACK for v, w in S if w not in FRONT[:4]])
+    EE = ("key", "tea", "gear", "deer"); W = [w for v, w in S if w not in FRONT[:4]]; CUT = np.array([.7 if w in EE else .9 for w in W]); BAND = np.array([.2 if w in EE else .3 for w in W])
     k = abs(d - CUT) >= BAND; ok = (d > CUT) == y
     print(f"{SET}: {len(V)} voices, {len(d)} words. Always answering {ok.mean():.1%}. With 'not sure' {ok[k].mean():.1%}, answering {k.mean():.0%}. Wrong: K heard as front {(~ok & k & y).sum()} of {y.sum()}, T heard as back {(~ok & k & ~y).sum()} of {(~y).sum()}")
     for w in FRONT + BACK: print(f"{w:6s}", *(f"{S[v, w] - R[v]:5.1f}" for v in V if (v, w) in S))

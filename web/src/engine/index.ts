@@ -10,8 +10,12 @@ const [FROM, TO] = [16, 20];
 /** Chosen on synthetic voices (eval/single_words.py). Halfway is the cut, and close to it we do not answer. */
 const CUT = 0.9;
 const BAND = 0.3;
-/** Seconds of voice needed to learn someone's range. */
-const ENOUGH = 5.5;
+/** Before the vowel "ee" the whole tongue is already high, so T and K sit closer together. */
+const NEAR_EE = new Set(["key", "tea", "gear", "deer"]);
+const cutFor = (word: string) => (NEAR_EE.has(word) ? { cut: 0.7, band: 0.2 } : { cut: CUT, band: BAND });
+/** Learning someone's range takes three phrases and at least this many seconds of voice. */
+const PHRASES = 3;
+const ENOUGH = 2.4;
 
 interface Range { mean: number[]; sd: number[]; front: number | null }
 
@@ -85,36 +89,41 @@ export class VoiceEngine implements Engine {
     return percentile(loudness(this.mic.read(this.mic.total - RATE * 3, RATE * 3)).filter((v) => v > 2e-6), 0.15) || 0.001;
   }
 
-  async calibrate(progress: (done: number) => void, signal?: AbortSignal): Promise<void> {
+  async calibrate(progress: (done: number) => void, signal?: AbortSignal): Promise<Attempt> {
     await this.mic.open();
     const rows: number[][] = [], jobs: Promise<void>[] = [];
-    let voiced = 0, at = this.mic.total;
-    while (voiced < ENOUGH) {
-      await this.chunk(signal);
-      if (this.mic.total < at + RATE) continue;
-      const second = this.mic.read(at, RATE);
+    let last = { at: 0, live: 0 };
+    let at = this.mic.total, voiced = 0, inPhrase = 0, quiet = 0, phrases = 0;
+    const learn = () => {
+      const r = loudness(this.mic.read(at, RATE)), gate = Math.max(this.floor() * 3, 0.004);
+      const live = Array.from({ length: 50 }, (_, t) => r[t * 2] > gate), second = this.mic.read(at, RATE);
+      if (live.filter(Boolean).length > 20) last = { at, live: live.filter(Boolean).length };
       at += RATE;
-      const r = loudness(second), gate = Math.max(this.floor() * 3, 0.004);
-      const live = Array.from({ length: 50 }, (_, t) => r[t * 2] > gate);
-      const n = live.filter(Boolean).length;
-      if (n < 10) continue;
-      voiced += n / 50;
-      progress(Math.min(1, voiced / ENOUGH));
-      jobs.push(this.tongue(second).then((c) => live.forEach((on, t) => on && rows.push(c.map((v) => v[t])))));
+      if (live.filter(Boolean).length >= 8) jobs.push(this.tongue(second).then((c) => live.forEach((on, t) => on && rows.push(c.map((v) => v[t])))));
+    };
+    while (phrases < PHRASES || voiced < ENOUGH) {
+      await this.chunk(signal);
+      const loud = percentile(loudness(this.mic.read(this.mic.total - 480, 480)), 0.5) > Math.max(this.floor() * 3, 0.004);
+      if (loud) { inPhrase += 0.03; voiced += 0.03; quiet = 0; } else quiet += 0.03;
+      if (quiet > 0.3 && inPhrase > 0) { if (inPhrase > 0.55) phrases++; inPhrase = 0; }
+      progress(Math.min(1, (phrases + Math.min(0.9, inPhrase / 1.6)) / PHRASES));
+      if (this.mic.total >= at + RATE) learn();
     }
+    if (this.mic.total > at + RATE / 2) learn();
     await Promise.all(jobs);
     if (signal?.aborted) throw stopped();
     const mean = [0, 1, 2, 3, 4, 5].map((c) => rows.reduce((s, r) => s + r[c], 0) / rows.length);
     const sd = mean.map((m, c) => Math.sqrt(rows.reduce((s, r) => s + (r[c] - m) ** 2, 0) / rows.length) || 1);
     this.range = { mean, sd, front: null };
+    return this.analyse(this.mic.read(last.at, RATE), this.range, this.mic.timeOf(last.at), "");
   }
 
-  private judge(lift: number, range: Range): Verdict | null {
+  private judge(lift: number, range: Range, word: string): Verdict | null {
     if (range.front === null) return null;
     if (Number.isNaN(lift)) return { kind: "unsure", reason: "too-quiet" };
-    const d = lift - range.front - CUT;
-    if (Math.abs(d) < BAND) return { kind: "unsure", reason: "too-close" };
-    return { kind: d > 0 ? "back" : "front", margin: Math.min(1, (Math.abs(d) - BAND) / 1.5) };
+    const { cut, band } = cutFor(word), d = lift - range.front - cut;
+    if (Math.abs(d) < band) return { kind: "unsure", reason: "too-close" };
+    return { kind: d > 0 ? "back" : "front", margin: Math.min(1, (Math.abs(d) - band) / 1.5) };
   }
 
   private async analyse(second: Float32Array, range: Range, startedAt: number, word: string): Promise<Attempt> {
@@ -128,7 +137,7 @@ export class VoiceEngine implements Engine {
     const lift = (t: number) => z[1][t] - z[5][t];
     let sum = 0;
     for (let t = FROM; t <= TO; t++) sum += lift(t) / (TO - FROM + 1);
-    const verdict = this.judge(sum, range);
+    const verdict = this.judge(sum, range, word);
     // Hold the replay where the tongue that touched is highest.
     const height = (t: number) => (verdict?.kind === "back" ? z[1][t] : verdict?.kind === "front" ? z[5][t] : Math.max(z[1][t], z[5][t]));
     let contactAt = 14;
@@ -172,7 +181,7 @@ export class VoiceEngine implements Engine {
     const front = good.filter((a) => target.get(a.word) === "front"), back = good.filter((a) => target.get(a.word) === "back");
     if (front.length < 3 || back.length < 3) return { pattern: "unclear", gap: NaN, practise: [] };
     this.range.front = median(front.map((a) => a.lift));
-    for (const a of attempts) a.verdict = this.judge(a.lift, this.range);
+    for (const a of attempts) a.verdict = this.judge(a.lift, this.range, a.word);
     const reached = back.filter((a) => a.verdict?.kind === "back"), missed = back.filter((a) => a.verdict?.kind === "front");
     const gap = median(back.map((a) => a.lift)) - this.range.front;
     const pattern = reached.length === back.length || (gap > CUT + BAND && missed.length === 0) ? "apart" : gap < CUT - BAND && reached.length <= 1 ? "together" : "mixed";

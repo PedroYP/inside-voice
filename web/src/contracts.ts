@@ -59,7 +59,8 @@ export interface Engine {
   /** Asks for the microphone. */
   open(): Promise<void>;
   /** Listens until it has enough speech to learn this speaker's range. Use calibrationPhrases: they contain no K, G or NG. */
-  calibrate(progress: (done: number) => void, signal?: AbortSignal): Promise<void>;
+  /** Returns the last second of speech, so the tongue can be shown right away. Its verdict is always null. */
+  calibrate(progress: (done: number) => void, signal?: AbortSignal): Promise<Attempt>;
   readonly calibrated: boolean;
   /** Compares the check words with each other and keeps this person's own T as the reference for every later verdict. */
   check(attempts: Attempt[], words: Word[]): CheckResult;
@@ -71,6 +72,9 @@ export interface Engine {
   readonly loudness: number;
   dispose(): void;
 }
+
+/** Moments of a replay: at normal speed, slowed down, held at the contact, finished. */
+export type Beat = "start" | "slow" | "contact" | "end";
 
 export type FaceState = "searching" | "turn-a-little" | "ready" | "lost";
 
@@ -87,9 +91,13 @@ export interface Stage {
   startTake(): void;
   stopTake(): void;
   /** Replays the last take with its tongue, slowed down, and holds at the contact. Resolves when it ends. */
-  replay(attempt: Attempt, options?: { speed?: number; holdMs?: number }): Promise<void>;
+  replay(attempt: Attempt, options?: { speed?: number; holdMs?: number; onBeat?: (beat: Beat) => void; /** Do not move closer. */ stay?: boolean; /** Without its sound. */ quiet?: boolean }): Promise<void>;
   /** First and last attempt drawn together. */
-  compare(first: Attempt, last: Attempt): Promise<void>;
+  compare(first: Attempt, last: Attempt, /** Share of the height that is not covered by the page. */ visible?: number): Promise<void>;
+  /** Back to the live picture after a comparison. */
+  resume(): void;
+  /** Where the mouth should sit on screen, 0 to 1 from the left and from the top. */
+  place(x: number, y: number): void;
   /** Recording mode: only the area from the nose to the chin is ever drawn. */
   setPrivateCrop(on: boolean): void;
   dispose(): void;

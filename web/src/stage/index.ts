@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import type { FaceLandmarker } from "@mediapipe/tasks-vision";
-import type { Attempt, Contact, FaceState, Point, Stage } from "../contracts";
+import type { Attempt, Beat, Contact, FaceState, Point, Stage } from "../contracts";
 import { type Face, findFace, openFaceFinder, yawOf } from "./face";
 import { CANON, Head, OVAL, TRIANGLES } from "./head";
 import { Mouth, type Pose, RESTING } from "./mouth";
@@ -17,6 +17,8 @@ const KEEP = 72;
 
 interface Shot { t: number; picture: ImageBitmap | null; face: Face }
 interface View { x: number; y: number; w: number; h: number }
+/** A part of the screen, 0 to 1 from the left and from the top. */
+interface Part { x: number; y: number; w: number; h: number }
 interface Flash { at: Contact; amount: number }
 
 const ease = (k: number) => k * k * (3 - 2 * k);
@@ -71,11 +73,11 @@ export class FaceStage implements Stage {
     this.host = host;
     this.canvas.className = "stage-canvas";
     host.append(this.canvas);
-    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     this.gl.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     this.gl.autoClear = false;
     this.inside = new THREE.WebGLRenderTarget(720, 720, { samples: 4, colorSpace: THREE.SRGBColorSpace });
-    this.skin = new THREE.WebGLRenderTarget(192, 192);
+    this.skin = new THREE.WebGLRenderTarget(448, 448, { samples: 4 });
     this.holder.add(this.mouth.group);
     const key = new THREE.DirectionalLight(0xfff4e8, 2.7), low = new THREE.DirectionalLight(0xffb8a4, 0.9);
     key.position.set(-4, 9, 10);
@@ -84,9 +86,8 @@ export class FaceStage implements Stage {
     this.build();
     if (source === "camera") await this.startCamera();
     else {
-      this.size = { w: 900, h: 900 };
       this.head = new Head();
-      this.headShot = new THREE.WebGLRenderTarget(1300, 1300, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+      this.headShot = new THREE.WebGLRenderTarget(16, 16, { samples: 4, colorSpace: THREE.SRGBColorSpace });
       this.live = this.headShot.texture;
       this.side = -1;
     }
@@ -128,12 +129,13 @@ export class FaceStage implements Stage {
     this.skinScene.add(this.skinMesh);
 
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      depthTest: false,
+      depthTest: false, blending: THREE.NoBlending,
       uniforms: { a: { value: null }, b: { value: null }, mixAB: { value: 0 }, inside: { value: this.inside.texture }, skin: { value: this.skin.texture }, view: { value: new THREE.Vector4(0, 0, 1, 1) }, toPlane: { value: new THREE.Matrix3() }, open: { value: 0 }, time: { value: 0 }, texel: { value: new THREE.Vector2() }, seen: { value: 0 }, dim: { value: 0 }, raw: { value: 0 } },
       vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }",
       fragmentShader: `
         varying vec2 v; uniform sampler2D a, b, inside, skin; uniform float mixAB, open, time, seen, dim, raw; uniform vec4 view; uniform mat3 toPlane; uniform vec2 texel;
         vec3 face(vec2 p){ vec3 c = mix(texture2D(a, p).rgb, texture2D(b, p).rgb, mixAB); return mix(c, pow(c, vec3(2.2)), raw); }
+        float solid(vec2 p){ return mix(mix(texture2D(a, p).a, texture2D(b, p).a, mixAB), 1., raw); }
         float wob(float t){ return sin(t * 3. + time * 1.1) * .5 + sin(t * 5. - time * .8) * .3 + sin(t * 2. + 1.7) * .2; }
         void main(){
           vec2 p = view.xy + v * view.zw;
@@ -164,8 +166,9 @@ export class FaceStage implements Stage {
             room = mix(room, 1., max(m, rim));
           }
           c *= room;
-          vec2 f = v - .5; c *= 1. - dot(f, f) * .35;
-          gl_FragColor = vec4(c, 1.);
+          vec2 f = v - .5; c *= 1. - dot(f, f) * .35 * raw;
+          vec2 edgeOf = step(vec2(0.), p) * step(p, vec2(1.));
+          gl_FragColor = vec4(c, 1.) * solid(p) * edgeOf.x * edgeOf.y;
           #include <colorspace_fragment>
         }`,
     }));
@@ -181,6 +184,14 @@ export class FaceStage implements Stage {
     const k = long / Math.max(r.width, r.height);
     this.inside.setSize(Math.round(r.width * k), Math.round(r.height * k));
     this.view = null;
+    if (this.head) {
+      // The head is drawn for this very window, a little larger so it stays sharp when we move closer.
+      const big = Math.min(1.7, 2300 / Math.max(this.canvas.width, this.canvas.height));
+      this.size = { w: Math.round(this.canvas.width * big), h: Math.round(this.canvas.height * big) };
+      this.headShot.setSize(this.size.w, this.size.h);
+      this.camera.aspect = this.size.w / this.size.h;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   onFace(f: (s: FaceState) => void): () => void { this.listeners.add(f); f(this.state); return () => this.listeners.delete(f); }
@@ -211,7 +222,15 @@ export class FaceStage implements Stage {
   }
 
   /** Where the picture looks: x, y, w, h in 0..1 of the image, y up. Already the shape of the screen. */
-  private aim(face: Face | null, jump: boolean): View {
+  private aim(face: Face | null, jump: boolean, part?: Part): View {
+    if (part && face) {
+      // One of two pictures side by side: the mouth fills its own part of the screen.
+      const p = (i: number) => [face.points[i * 3], 1 - face.points[i * 3 + 1]];
+      const nose = p(2), chin = p(152), mouth = p(14), near = p(this.side > 0 ? 435 : 215), ratio = (this.canvas.width / this.canvas.height) / (this.size.w / this.size.h);
+      const w = Math.max((Math.abs(near[0] - mouth[0]) * 1.75) / part.w, ((Math.abs(nose[1] - chin[1]) * 1.4) / part.h) * ratio), h = w / ratio;
+      const x = mouth[0] * 0.55 + near[0] * 0.45, y = this.crop ? Math.min(mouth[1], nose[1] - (h * part.h) / 2) : mouth[1];
+      return { x: x - (1 - part.x - part.w / 2) * w, y: y - (1 - part.y - part.h / 2) * h, w, h };
+    }
     const box = this.canvas.width / this.canvas.height, img = this.size.w / this.size.h;
     let h = 1, w = box / img;
     if (w > 1) { h = 1 / w; w = 1; }
@@ -227,17 +246,18 @@ export class FaceStage implements Stage {
         h = Math.min(h, tall * 1.45); w = h * ratio;
         cy = top - h / 2; cx = (mouth[0] + near[0]) / 2;
       } else {
-        const wide = Math.min(h, Math.max(tall * 4.1, h * 0.62)), close = Math.min(h, tall * 2.3);
+        const wide = this.head ? 1 : Math.min(h, Math.max(tall * 3.6, h * 0.62)), close = Math.min(wide, Math.max(tall * 2.2, (Math.abs(near[0] - mouth[0]) * 1.6) / ratio));
         h = wide + (close - wide) * this.zoom; w = h * ratio;
-        const lean = this.head ? 0.62 : 0.3 + 0.2 * this.zoom;
-        cx = mouth[0] * (1 - lean) + near[0] * lean;
-        cy = mouth[1] + tall * 0.55 * (1 - this.zoom);
+        const z = this.zoom, look = [mouth[0] * (1 - 0.42 * z) + near[0] * 0.42 * z, mouth[1] + tall * 0.1 * z];
+        cx = look[0] + (this.spot.x + (0.5 - this.spot.x) * z - 0.5) * w;
+        cy = look[1] + (this.spot.y + (0.4 - this.spot.y) * z - 0.5) * h;
       }
     }
-    if (!this.crop) { cx = clamp(cx, w / 2, 1 - w / 2); cy = clamp(cy, h / 2, 1 - h / 2); }
+    // Below the picture there is only paper, so the view may slide down behind it.
+    if (!this.crop && !this.head) { cx = clamp(cx, w / 2, 1 - w / 2); cy = clamp(cy, h / 2 - this.covered * h * (1 - this.zoom * 0.45), 1 - h / 2); }
     const goal = { x: cx - w / 2, y: cy - h / 2, w, h };
     if (!this.view || jump) this.view = goal;
-    else { const k = this.crop ? 1 : 0.12; for (const n of ["x", "y", "w", "h"] as const) this.view[n] += (goal[n] - this.view[n]) * k; }
+    else { const k = this.crop ? 1 : this.head ? 1 : this.pace(8); for (const n of ["x", "y", "w", "h"] as const) this.view[n] += (goal[n] - this.view[n]) * k; }
     return this.view;
   }
 
@@ -256,8 +276,8 @@ export class FaceStage implements Stage {
     this.mouth.setNearSide(this.side > 0 ? "left" : "right");
   }
 
-  private paint(o: { a: THREE.Texture; b?: THREE.Texture; mix?: number; face: Face | null; tongue: Pose; flash: Flash | null; now: number; open: number; jump?: boolean; part?: [number, number]; dim?: number }): void {
-    const u = (this.quad.material as THREE.ShaderMaterial).uniforms, view = this.aim(o.face, !!o.jump);
+  private paint(o: { a: THREE.Texture; b?: THREE.Texture; mix?: number; face: Face | null; tongue: Pose; flash: Flash | null; now: number; open: number; jump?: boolean; part?: Part; dim?: number }): void {
+    const u = (this.quad.material as THREE.ShaderMaterial).uniforms, view = this.aim(o.face, !!o.jump, o.part);
     const W = this.canvas.width, H = this.canvas.height;
     if (o.face && o.open > 0.001) {
       this.placeMouth(o.face);
@@ -287,24 +307,32 @@ export class FaceStage implements Stage {
     u.open.value = o.open; u.seen.value = o.face ? 1 : 0; u.time.value = o.now / 1000; u.dim.value = o.dim ?? 0; u.raw.value = this.video ? 1 : 0;
     u.texel.value.set(1 / this.size.w, 1 / this.size.h);
     if (o.part) {
-      const r = this.gl.getPixelRatio(), x = (o.part[0] * W) / r, w = ((o.part[1] - o.part[0]) * W) / r;
-      this.gl.setScissorTest(true); this.gl.setScissor(x, 0, w, H / r);
+      // The canvas is shown mirrored, so left and right trade places here.
+      const r = this.gl.getPixelRatio(), q = o.part;
+      this.gl.setScissorTest(true); this.gl.setScissor(((1 - q.x - q.w) * W) / r, ((1 - q.y - q.h) * H) / r, (q.w * W) / r, (q.h * H) / r);
       this.gl.render(this.quadScene, this.flat);
       this.gl.setScissorTest(false);
     } else this.gl.render(this.quadScene, this.flat);
   }
 
+  /** Share of the way to a goal this frame, the same at any frame rate. */
+  private pace = (perSecond: number) => 1 - Math.exp(-perSecond * this.dt);
+  private dt = 0.016;
+  private before = 0;
+
   private frame(now: number): void {
     if (this.stopped) return;
+    this.dt = Math.min(0.1, (now - this.before) / 1000);
+    this.before = now;
     if (this.opening) {
       const o = this.opening, k = clamp((now - o.start) / Math.max(1, o.ms), 0, 1);
       this.open = o.from + (o.to - o.from) * ease(k);
       if (k === 1) { this.opening = null; o.done(); }
     }
     if (this.head) {
-      this.head.update(now, this.director ? this.jawNow : this.voice() * 0.9, this.camera);
+      this.head.update(now, this.director ? this.jawNow : this.voice() * 0.9, this.camera, this.spot);
       this.gl.setRenderTarget(this.headShot);
-      this.gl.setClearColor(0x123a45, 1);
+      this.gl.setClearColor(0x000000, 0);
       this.gl.clear();
       this.gl.render(this.head.scene, this.camera);
       this.gl.setRenderTarget(null);
@@ -327,12 +355,16 @@ export class FaceStage implements Stage {
       } else if (now - this.seenAt > 700) { this.face = null; this.say(this.state === "searching" ? "searching" : "lost"); }
     }
     if (this.director) { if (this.director(now)) return; this.director = null; }
-    this.zoom += (0 - this.zoom) * 0.08;
-    if (this.crop && !this.face) { this.gl.setClearColor(0x123a45, 1); this.gl.clear(); return; }
+    this.zoom += (0 - this.zoom) * this.pace(5);
+    if (this.crop && !this.face) { this.gl.setClearColor(0x000000, 0); this.gl.clear(); return; }
     this.paint({ a: this.live, face: this.face, tongue: RESTING, flash: null, now, open: this.open });
   }
 
   private jawNow = 0;
+  /** Share of the height hidden behind the paper page. */
+  covered = 0;
+  private spot = { x: 0.5, y: 0.5 };
+  place(x: number, y: number): void { this.spot = { x, y }; }
 
   /** Tongue at a moment of the attempt. The estimate decides where it touched; the drawing closes the last gap. */
   private tongueAt(a: Attempt, t: number): Pose {
@@ -377,11 +409,11 @@ export class FaceStage implements Stage {
     if (swap) this.stills.reverse();
     const A = s ? this.show(this.stills[0], s.a.picture) : this.live, B = s ? this.show(this.stills[1], s.b.picture) : this.live;
     const i = clamp(Math.round((t - a.frames[0].t) / 20), 0, 49);
-    this.jawNow += (a.frames[i].loudness * 0.8 - this.jawNow) * 0.25;
+    this.jawNow += (a.frames[i].loudness * 0.8 - this.jawNow) * this.pace(18);
     this.paint({ a: A, b: B, mix: s?.mix ?? 0, face, tongue: this.tongueAt(a, t), flash, now, open: this.open, dim, jump });
   }
 
-  async replay(attempt: Attempt, o: { speed?: number; holdMs?: number; onBeat?: (b: "start" | "slow" | "contact" | "end") => void } = {}): Promise<void> {
+  async replay(attempt: Attempt, o: { speed?: number; holdMs?: number; onBeat?: (b: Beat) => void; stay?: boolean; quiet?: boolean } = {}): Promise<void> {
     const speed = o.speed ?? 0.22, hold = o.holdMs ?? 1500, f = attempt.frames, touch = f[attempt.contactAt].t;
     const last = f.findLastIndex((x) => x.loudness > 0.12), from = Math.max(f[0].t, touch - 260), to = Math.min(f[49].t, f[Math.max(last, attempt.contactAt + 10)].t + 60);
     this.stopTake();
@@ -389,7 +421,7 @@ export class FaceStage implements Stage {
     if (k) this.kept.set(attempt, { t: touch, face: { points: k.a.face.points.slice(), pose: k.a.face.pose.clone() }, picture: k.a.picture ? await createImageBitmap(k.a.picture) : null });
     if (this.open < 0.9) void this.openCheek(1, 1000);
     // Once at the speed it was said, then slowly up to the contact, hold, and out again.
-    this.play(attempt, from);
+    if (!o.quiet) this.play(attempt, from);
     o.onBeat?.("start");
     const real = to - from, slowIn = (touch - (touch - 200)) / speed, slowOut = 170 / (speed * 1.4);
     const t1 = real + 350, t2 = t1 + slowIn, t3 = t2 + hold, t4 = t3 + slowOut;
@@ -398,7 +430,7 @@ export class FaceStage implements Stage {
       this.director = (now) => {
         began ||= now;
         const e = now - began;
-        this.zoom += ((e > real * 0.5 ? 1 : 0.35) - this.zoom) * 0.06;
+        this.zoom += ((o.stay ? 0 : 1) - this.zoom) * this.pace(3.2);
         if (e < t1) this.paintTake(attempt, Math.min(to, from + e), now, null, 0.15);
         else if (e < t2) { if (beat < 1) { beat = 1; o.onBeat?.("slow"); } this.paintTake(attempt, touch - 200 + (e - t1) * speed, now, null, 0.55); }
         else if (e < t3) {
@@ -413,22 +445,22 @@ export class FaceStage implements Stage {
   }
 
   /** The contact of one attempt, still and close, until something else is asked. */
-  async compare(first: Attempt, last: Attempt): Promise<void> {
+  async compare(first: Attempt, last: Attempt, visible = 1): Promise<void> {
     const a = this.kept.get(first), b = this.kept.get(last);
     this.open = 1;
     const start = performance.now();
     const texA = new THREE.Texture(), texB = new THREE.Texture();
     this.director = (now) => {
-      const k = ease(clamp((now - start - 500) / 1500, 0, 1)), split = 0.5;
-      this.zoom = 1;
-      const one = (at: Attempt, s: Shot | undefined, tex: THREE.Texture, part: [number, number]) => {
+      const k = ease(clamp((now - start - 300) / 900, 0, 1)), wide = this.canvas.width > this.canvas.height;
+      this.gl.setClearColor(0x000000, 0);
+      this.gl.clear();
+      const one = (at: Attempt, s: Shot | undefined, tex: THREE.Texture, part: Part) => {
         const touch = at.frames[at.contactAt].t, sway = Math.sin((now - start) / 520) * 0.5 + 0.5;
         const kind = at.verdict?.kind;
-        this.view = null;
         this.paint({ a: s ? this.show(tex, s.picture) : this.live, face: this.head ? this.face : (s?.face ?? this.face), tongue: this.tongueAt(at, touch + (1 - sway) * 70 * k), flash: kind && kind !== "unsure" ? { at: kind, amount: sway * 0.8 } : null, now, open: 1, part, dim: 0.35, jump: true });
       };
-      one(first, a, texA, [0, split]);
-      one(last, b, texB, [split, 1]);
+      one(first, a, texA, wide ? { x: 0, y: 0, w: 0.5, h: visible } : { x: 0, y: 0, w: 1, h: visible / 2 });
+      one(last, b, texB, wide ? { x: 0.5, y: 0, w: 0.5, h: visible } : { x: 0, y: visible / 2, w: 1, h: visible / 2 });
       return true;
     };
     await new Promise((r) => setTimeout(r, 2200));

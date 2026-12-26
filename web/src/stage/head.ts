@@ -129,14 +129,16 @@ export class Head {
     key.position.set(9, 12, 16);
     rim.position.set(16, 6, -14);
     this.scene.add(this.body, key, rim, fill);
-    this.scene.background = new THREE.Color(0x14525a);
   }
 
   /** Slow, alive, always three-quarter. jaw 0 to 1. */
-  update(now: number, jaw: number, camera: THREE.PerspectiveCamera): void {
+  update(now: number, jaw: number, camera: THREE.PerspectiveCamera, place: { x: number; y: number }): void {
     const s = now / 1000;
     const turn = new THREE.Euler(0.05 + 0.02 * Math.sin(s * 0.7), 0.74 + 0.05 * Math.sin(s * 0.45), 0.015 * Math.sin(s * 0.6));
-    this.pose.compose(new THREE.Vector3(-0.6, 0.2, -31), new THREE.Quaternion().setFromEuler(turn), new THREE.Vector3(1, 1, 1));
+    // Put the mouth at the asked place of the picture (which is shown mirrored).
+    const q = new THREE.Quaternion().setFromEuler(turn), mouth = new THREE.Vector3(0, -4.4, 4.8).applyQuaternion(q);
+    const depth = 31 / Math.min(1, camera.aspect * 1.5), half = depth * Math.tan((camera.fov * Math.PI) / 360);
+    this.pose.compose(new THREE.Vector3((1 - 2 * place.x) * half * camera.aspect - mouth.x, (1 - 2 * place.y) * half - mouth.y, -depth - mouth.z), q, new THREE.Vector3(1, 1, 1));
     this.body.matrix.copy(this.pose);
     this.body.matrixWorldNeedsUpdate = true;
     const p = this.body.geometry.getAttribute("position") as THREE.BufferAttribute;
