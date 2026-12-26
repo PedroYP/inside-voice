@@ -65,7 +65,7 @@ export class Story {
     const d = b.dataset.do;
     if (d === "sound") { setMuted(!isMuted()); b.setAttribute("aria-pressed", String(isMuted())); }
     if (d === "crop") { this.crop = !this.crop; b.setAttribute("aria-pressed", String(this.crop)); this.stage.setPrivateCrop(this.crop && this.mode === "camera"); }
-    if (d === "info") this.root.querySelector("dialog")!.showModal();
+    if (d === "info") { const g = this.root.querySelector("dialog")!; g.showModal(); g.scrollTop = 0; }
     if (d === "close") this.root.querySelector("dialog")!.close();
   }
 

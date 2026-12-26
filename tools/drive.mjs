@@ -1,4 +1,5 @@
 // Drives a private headless Chrome over its debugging port. usage: node tools/drive.mjs start [wav] | stop | run <script.mjs>
+import { resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -22,8 +23,8 @@ export async function connect(match = "") {
 const [cmd, arg, arg2] = process.argv.slice(2);
 if (cmd === "start") {
   const a = ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${CACHE}chrome-${PORT}`, "--no-first-run", "--use-angle=d3d11", "--ignore-gpu-blocklist", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"];
-  if (arg && arg !== "-") a.push(`--use-file-for-fake-audio-capture=${arg}`);
-  if (arg2) a.push(`--use-file-for-fake-video-capture=${arg2}`);
+  if (arg && arg !== "-") a.push(`--use-file-for-fake-audio-capture=${resolve(arg)}`);
+  if (arg2) a.push(`--use-file-for-fake-video-capture=${resolve(arg2)}`);
   const p = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", [...a, "about:blank"], { detached: true, stdio: "ignore" }); p.unref();
   writeFileSync(CACHE + `chrome-${PORT}.pid`, String(p.pid)); console.log("pid", p.pid);
 } else if (cmd === "stop") { const f = CACHE + `chrome-${PORT}.pid`; if (existsSync(f)) spawn("taskkill", ["/PID", readFileSync(f, "utf8"), "/T", "/F"], { stdio: "inherit" }); }

@@ -1,5 +1,5 @@
 /** What a parent, a teacher, a therapist or a judge should know. Every number comes from eval/RESULTS.md. */
-export const grownUps = `<h2>For grown-ups</h2>
+export const grownUps = `<h2 tabindex="-1" autofocus style="outline:none">For grown-ups</h2>
 <p><b>Inside Voice shows a child their own tongue, using only their voice.</b> It is for practising one thing: children from age 5 who say T for K, or D for G, and whose therapist or family wants them to see the difference.</p>
 <h3>How it works</h3>
 <ul><li>A speech network that runs in this page turns one second of sound into the position of <b>three points</b> of the tongue: tip, middle and back. The rest of the outline is drawn between them.</li>
