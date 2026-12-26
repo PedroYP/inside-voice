@@ -18,20 +18,33 @@ export type Verdict =
   | { kind: Contact; /** Distance from the undecided zone, 0 to 1. Not a probability. */ margin: number }
   | { kind: "unsure"; reason: "too-quiet" | "too-short" | "too-close" };
 
-export interface Mission {
-  id: "key" | "gate" | "car";
-  /** What we ask for, made at the back, and what comes out when the tongue stays at the front. */
-  word: { back: string; front: string };
+export interface Word {
+  /** Also the text shown on screen. */
+  id: string;
+  /** Where the tongue should touch at the start of the word. */
   target: Contact;
+  /** The word that comes out when the tongue touches the other place. */
+  other?: string;
+}
+
+/** Result of the tongue check. It compares this person's K with this person's own T, nothing else. */
+export interface CheckResult {
+  /** together: K is made where T is. apart: K already reaches the back. */
+  pattern: "together" | "apart" | "mixed" | "unclear";
+  /** Distance between K and T in calibrated units. Never shown as a score. */
+  gap: number;
+  /** K and G words that did not reach the back: practise these first. */
+  practise: string[];
 }
 
 export interface Attempt {
-  mission: Mission["id"];
+  word: Word["id"];
   /** 50 frames per second. */
   frames: TongueFrame[];
   /** Index in frames of the moment of contact. */
   contactAt: number;
-  verdict: Verdict;
+  /** null until the tongue check is done: without this person's own T there is nothing to compare with. */
+  verdict: Verdict | null;
   /** 16 kHz mono. Lives in memory only and is never stored or sent. */
   audio: Float32Array;
   startedAt: number;
@@ -41,13 +54,15 @@ export interface Attempt {
 export interface Engine {
   /** Downloads and opens the model. progress goes from 0 to 1. */
   load(progress: (done: number) => void): Promise<void>;
-  /** Listens until it has enough speech to learn this speaker's range (about 9 s of voice). */
+  /** Listens until it has enough speech to learn this speaker's range. Use calibrationPhrases: they contain no K, G or NG. */
   calibrate(progress: (done: number) => void, signal?: AbortSignal): Promise<void>;
   readonly calibrated: boolean;
+  /** Compares the check words with each other and keeps this person's own T as the reference for every later verdict. */
+  check(attempts: Attempt[]): CheckResult;
   /** Waits for one word and returns it analysed. onVoice fires when speech starts and when it ends. */
-  listen(mission: Mission, onVoice: (speaking: boolean) => void, signal?: AbortSignal): Promise<Attempt>;
+  listen(word: Word, onVoice: (speaking: boolean) => void, signal?: AbortSignal): Promise<Attempt>;
   /** Same analysis on a bundled voice sample, for people who will not turn on a microphone. */
-  sample(mission: Mission, said: Contact): Promise<Attempt>;
+  sample(word: Word, said: Contact): Promise<Attempt>;
   /** Current loudness, 0 to 1, for a live meter. */
   readonly loudness: number;
   dispose(): void;

@@ -64,3 +64,22 @@ Redmi Note 11 Pro+ 5G (Dimensity 920, Android 12, Chrome 158), 4-bit model, one 
 | WebGPU | opened, but the first run had not finished after more than 48 s | |
 
 Opening the model takes 8 to 9 s. One pass per setting on a warm phone, so treat the ranking of thread counts as provisional.
+
+## 7. Someone who never makes a K (`calibration_without_k.py`)
+
+A child who says T for K cannot calibrate with K. Whole-sentence analysis, 16 adults, 332 sounds, hand-labelled moments.
+
+| Calibration | Fixed rule, "not sure" within 0.5 |
+|---|---|
+| Normal sentences | 98.0 % answering 87 % |
+| Same sentences with K, G and NG removed | 95.0 % answering 83 % |
+
+So the product compares each person's K with **their own T** instead (cut 1.5 units). Calibration without velars:
+
+| Check | Typical K wrongly flagged | K replaced by T not noticed | Single word, "not sure" within 0.5 of the cut |
+|---|---|---|---|
+| 3 + 3 words | 1.2 % | 1.3 % | 98.1 % answering 91 % |
+| **4 + 4 words** | **0.3 %** | **0.2 %** | **98.6 % answering 92 %** |
+| 6 + 6 words | 0.0 % | 0.0 % | 98.0 % answering 95 % |
+
+"K replaced by T" is **simulated** with the same adults' own T and D sounds. No real misarticulated speech was used, and the cut was chosen on these same speakers.
