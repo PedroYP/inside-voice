@@ -1,0 +1,47 @@
+# Private notes and local agent config
+private/
+CLAUDE.md
+ESTADO.md
+.claude/
+
+# Evaluation data (licensed, never redistributed)
+datos/
+data/
+
+# Recordings: nobody's voice or face goes in this repo
+grabaciones/
+recordings/
+*.wav
+*.mp3
+*.m4a
+*.webm
+*.mp4
+*.mov
+
+# Model weights
+models/
+modelos/
+*.pkl
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+*.onnx.data
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Tooling
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+Thumbs.db
+web/public/model/
