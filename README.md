@@ -8,6 +8,10 @@ Built for children who say *tea* when they mean *key*. Say *tea*, and you get te
 
 > Estimated from sound. Not a medical device. Not yet tried with children in person.
 
+![Say "coast": the cheek turns to glass and the tongue touches the back](media/say-coast.gif)
+
+*Real person, normal speed. The tongue is estimated from the sound.* **[Watch the 3 minute video](https://youtu.be/LdN2EIhIMHY)**
+
 ## The problem
 
 K and G are made at the back of the mouth, where nobody can see them. A child who says T for K hears "no, *key*" again and again, but nobody can point at the place that has to move. For a child with hearing loss, listening harder is not an answer.
@@ -16,6 +20,8 @@ Clinics can show the tongue with ultrasound, and studies with children who swap 
 
 ## What happens
 
+![The six steps of the app](media/journey.png)
+
 1. **Your voice.** Three short sentences, at your own pace, teach the network this person's range. None of them has a K or a G, because a child who can't say K can't calibrate with one.
 2. **Your T and your K.** Eight pictures to name. Each K is compared with this person's *own* T.
 3. **Pick a story.** Four of them, four words each: *The road to the sea*, *The dark castle*, *Snow day* and *The thirsty garden*. The word you *said* is the thing you *get*, and it opens the way: say *code* and the castle door opens, say *toad* and you get a toad. Your tongue is replayed inside your own cheek. The story whose words need the most work is offered first.
@@ -23,17 +29,19 @@ Clinics can show the tongue with ultrasound, and studies with children who swap 
 5. **Hardest six and re-check.** Blocks of six words, the hardest for this person first, and then the first eight pictures again, which were never practised.
 6. **My words.** All 20 practice words, sorted by how often they went to the front. The list is short on purpose: every word needs a partner with T or D that can be drawn, and in a study with 19 children [three to ten word pairs](https://doi.org/10.1044/jshr.3401.81) were enough for the sound to reach new words in most cases.
 
+| Say *toad*, get a toad. Say *code*, and the castle opens | It learns your voice first (sped up) |
+|---|---|
+| ![Toad, then code](media/toad-then-code.gif) | ![Three sentences and eight pictures](media/learns-your-voice.gif) |
+| **Same face, different tongue** | **Four stories, four words each** |
+| ![Tea at the front, gate at the back](media/same-face.jpg) | ![The four stories](media/stories.jpg) |
+
 A voice explains what each step is for, and says what happened after every word. Say another word, *sea* for *tea*, and it notices and asks again.
 
 There is a **voice only** mode, a **demo** with a synthetic voice, and a **recording mode** that never shows anything above the nose.
 
 ## How it works
 
-```
-microphone ─► word found by loudness ─► 1 s of sound ─► speech network ─► 3 tongue points, 50 times a second ─┐
-                                        (in this tab)   98 MB, 4 bits                                         ├─► the glass cheek
-camera ─────► face mesh ─► where the mouth is, how the head is turned ───────────────────────────────────────┘
-```
+![From the microphone to the tongue on screen](media/how-it-works.png)
 
 - **Voice to tongue.** The first 9 layers of WavLM-large and the linear map published with SPARC, which was fitted to sensors glued to a real speaker's tongue. We cut it from 1262 MB to 98 MB so it runs in a browser tab. It gives **three real points**: tip, middle and back. The rest of the outline is drawn between them.
 - **Front or back, read twice.** First the tongue: how high the back is minus how high the tip is, compared with the same number in this person's own T. Then the sound: one linear layer on the same network names each 20 ms. When the two disagree, the app says it isn't sure.
@@ -48,6 +56,8 @@ The method (word pairs, blocks, when to show the tongue and when to stop showing
 
 Everything, including what failed, is in [eval/RESULTS.md](eval/RESULTS.md).
 
+![Right 92 % and 91 % of the time with two groups of children; weaker on tea and teeth](media/results.png)
+
 | Does it tell K/G from T/D? | Right, when it answers | Answers |
 |---|---|---|
 | **25 children, 5 to 12 years**, real recordings of word lists | **92 %** | 90 % |
@@ -60,7 +70,7 @@ Everything, including what failed, is in [eval/RESULTS.md](eval/RESULTS.md).
 | *Sam*, *sham* or *rap* | 6 % |
 | *bap* or *chap*, which sound closer | 31 % |
 
-The children's recordings come from [UltraSuite](https://ultrasuite.github.io/) and were used only to test, never to tune. These children do not swap the sounds. The weak spot is T before "ee": *tea* came out right 79 % of the time and *teeth* 65 %, and children under 8 do worse than older ones (79 to 85 %).
+**Where the children's voices come from.** We recorded no child. The recordings are the typically developing group (UXTD) of [UltraSuite](https://ultrasuite.github.io/), a public research database made in Scotland by speech researchers (Eshky and others, Interspeech 2018, CC BY-NC 4.0). They were used only to test, never to train or tune, and none of them is in the app or in this repository. These children do not swap the sounds. The weak spot is T before "ee": *tea* came out right 79 % of the time and *teeth* 65 %, and children under 8 do worse than older ones (79 to 85 %).
 
 | On a real device | |
 |---|---|
