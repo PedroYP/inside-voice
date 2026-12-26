@@ -10,7 +10,7 @@ Built for children who say *tea* when they mean *key*. Say *tea*, and you get te
 
 ![Say "coast": the cheek turns to glass and the tongue touches the back](media/say-coast.gif)
 
-*Real person, normal speed. The tongue is estimated from the sound.* **[Watch the 3 minute video](https://youtu.be/LdN2EIhIMHY)**
+*Real recording of the app, edited for length. The tongue is estimated from the sound.* **[Watch the 3 minute video](https://youtu.be/LdN2EIhIMHY)**
 
 ## The problem
 
