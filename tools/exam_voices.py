@@ -10,6 +10,7 @@ V = {"sarah": "EXAVITQu4vr4xnSDxMaL", "laura": "FGY2WhTYpPnrIDTdsKH5", "liam": "
 FINAL = len(sys.argv) > 1 and sys.argv[1] == "final"; SET = "final" if FINAL else "eleven"
 if FINAL: V = {"roger": "CwhRBWXzGAHq8TQ4Fs17", "charlie": "IKne3meq5aSn9XLyUdCD", "george": "JBFqnCBsd6RMkjVDRZzb", "harry": "SOYHLrjzK2X1ezoPC6cr", "alice": "Xb7hH8MSUJpSbSDYk0k2", "daniel": "onwK4e9ZLuTAKqWW03F9", "lily": "pFZP5JQG7iQjIQuC4Bku", "adam": "pNInz6obpgDQGcFmaJgB", "bill": "pqHfZKP75CvOlQylNhV4"}
 W = "tape tub tool deer tea date tar toast cape cub corn gear key gate car coast".split()
+if os.environ.get("WORDS"): W = os.environ["WORDS"].split()  # words added to the library later
 P = ["We see a red moon above the sea.", "My father has a blue boat.", "Five happy elephants run to the tree."]
 def one(j):
     v, n, t = j; p = f"datos/{SET}/{v}/{n}.wav"

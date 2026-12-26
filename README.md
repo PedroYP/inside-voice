@@ -16,10 +16,10 @@ Clinics can show the tongue with ultrasound, and studies with children who swap 
 
 1. **Your voice.** Three short sentences, at your own pace, teach the network this person's range. None of them has a K or a G, because a child who can't say K can't calibrate with one.
 2. **Your T and your K.** Eight pictures to name. Each K is compared with this person's *own* T.
-3. **Four words, one trip.** A key, a gate, a car, the coast. The word you *said* is the thing you *get*. Your tongue is replayed inside your own cheek.
+3. **Pick a story.** Four of them, four words each: *The road to the sea*, *The dark castle*, *Snow day* and *The thirsty garden*. The word you *said* is the thing you *get*, and it opens the way: say *code* and the castle door opens, say *toad* and you get a toad. Your tongue is replayed inside your own cheek. The story whose words need the most work is offered first.
 4. **Same face, different tongue.** Your *tea* and your *key*, side by side.
-5. **Practice and re-check.** Blocks of six words, the hardest for this person first, and then the first eight pictures again, which were never practised.
-6. **My words.** Every word in the app, sorted by how often it went to the front.
+5. **Hardest six and re-check.** Blocks of six words, the hardest for this person first, and then the first eight pictures again, which were never practised.
+6. **My words.** All 20 practice words, sorted by how often they went to the front. The list is short on purpose: every word needs a partner with T or D that can be drawn, and in a study with 19 children [three to ten word pairs](https://doi.org/10.1044/jshr.3401.81) were enough for the sound to reach new words in most cases.
 
 A voice explains what each step is for, and says what happened after every word. Say another word, *sea* for *tea*, and it notices and asks again.
 
@@ -38,7 +38,7 @@ camera ─────► face mesh ─► where the mouth is, how the head is t
 - **The right word.** The same layer compares the expected word with its rivals (goodness of pronunciation, [Witt and Young, 2000](https://doi.org/10.1016/S0167-6393(99)00044-8)). It learned only from synthetic voices.
 - **The drawing.** When the answer is "front" or "back", the drawing closes the last gap to the roof of the mouth. The network decides *where*; it does not measure the gap.
 - **The cheek.** The face mesh says where the skin is; a shader opens it and draws a 3D mouth behind it, turned a little further than the face so the tongue can be seen from the side.
-- **Privacy.** Sound and picture stay in the page's memory. The only thing kept is the list in *My words*, on the device: which words went to the front or the back. No account, no server that listens, no recording. After the first visit it works without a connection.
+- **Privacy.** Sound and picture stay in the page's memory. The only things kept are on the device: which words went to the front or the back, and which stories are finished. No account, no server that listens, no recording. After the first visit it works without a connection.
 
 The method (word pairs, blocks, when to show the tongue and when to stop showing it) follows published speech therapy procedures, listed with their sources in the app under **For grown-ups**.
 
@@ -100,7 +100,7 @@ It needs a browser with WebGL 2 and WebAssembly threads. The page must be served
 |---|---|
 | `web/src/engine` | Microphone, word finding, the network, calibration and the rule |
 | `web/src/stage` | Face, glass cheek, 3D mouth, 3D head |
-| `web/src/story` | The story, the paper world, the pictures, the guide |
+| `web/src/story` | The library of stories, the paper worlds, the pictures, the guide. A story is data: see `stories.ts` |
 | `eval` | Every measurement, with its script |
 | `tools` | Model conversion, synthetic voices, and a robot visitor that plays the whole app |
 

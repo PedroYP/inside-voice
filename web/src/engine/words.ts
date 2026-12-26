@@ -7,13 +7,14 @@
 const P = "sil IY IH EY EH AE AH AA AO OW UH UW ER AY AW OY P B T D K G CH JH F V TH DH S Z SH ZH HH M N NG L R W Y".split(" ");
 const N = P.length, at = (names: string) => names.split(" ").map((n) => P.indexOf(n));
 const NEAR: Record<string, string> = {
-  IY: "IY IH", IH: "IH IY", EY: "EY EH IH", AE: "AE EH AH AA", AH: "AH AA AE UH", AA: "AA AO AH AE", AO: "AO AA OW AH", OW: "OW AO UH AH", UW: "UW UH", AW: "AW AA AE AH",
+  IY: "IY IH", IH: "IH IY", EY: "EY EH IH", AE: "AE EH AH AA", AH: "AH AA AE UH", AA: "AA AO AH AE", AO: "AO AA OW AH", OW: "OW AO UH AH", UW: "UW UH", AW: "AW AA AE AH", AY: "AY", AHL: "AH AA AO OW UH",
   "AH*": "AH UH OW IH", R: "R ER AH", L: "L OW W UH", N: "N M NG", P: "P B T K", B: "B P V D", T: "T D K P sil", D: "D T B sil", S: "S Z SH TH",
 };
 /** What comes after the first sound of each word. */
 const SAY: Record<string, string> = {
   key: "IY", gate: "EY T", car: "AA R", coast: "OW S T", cap: "AE P", cable: "EY B AH* L", gown: "AW N", go: "OW",
-  tea: "IY", date: "EY T", tar: "AA R", toast: "OW S T", call: "AO L", cart: "AA R T", kale: "EY L", code: "OW D",
+  tea: "IY", date: "EY T", tar: "AA R", toast: "OW S T", call: "AO L", cart: "AA R T", kale: "EY L", code: "OW D", toad: "OW D",
+  coat: "OW T", tote: "OW T", can: "AE N", tan: "AE N", cone: "OW N", tone: "OW N", kite: "AY T", tight: "AY T", core: "AO R", tore: "AO R", cot: "AA T", tot: "AA T", goo: "UW", dew: "UW", gull: "AHL L", dull: "AHL L",
   tape: "EY P", cape: "EY P", tub: "AH B", cub: "AH B", corn: "AO R N", tool: "UW L", gear: "IH R", deer: "IH R",
 };
 const TONGUE = at("T D K G"), FRONT = at("T D"), BACK = at("K G"), CONSONANTS = at("P B CH JH F V TH DH S Z SH ZH HH M N L R W Y");

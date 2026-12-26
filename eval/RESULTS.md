@@ -188,3 +188,13 @@ It does not check the end of the word: *cape* and *cake* pass as the same.
 ## 13. The phone's own microphone
 
 A laptop loudspeaker said the sentences and words of one synthetic voice (matilda) to the phone (Redmi Note 11 Pro+ 5G) in a room with background noise. The three sentences ended by themselves 4 to 7 s after they began. Of the eight words after the check, seven were right and *key* came out as front. When the phone is hot it lowers its speed: one second of sound took 2.1 s instead of 1.1 s, and the replay comes later.
+
+## 14. The words added with the stories (`new_words.py`)
+
+Nine word pairs (*coat/tote, can/tan, cone/tone, kite/tight, core/tore, cot/tot, goo/dew, gull/dull, code/toad*), said by the same 21 synthetic voices. Sound reading only. The accepted vowels of *kite*, *gull* and *dull* were adjusted on these same voices, so this is a check that the words work, not an independent test. No child has been recorded saying them.
+
+| | 378 words |
+|---|---|
+| Right word accepted | 95.5 % (lowest: *goo* and *tote*, 81 %) |
+| Front or back right, when it answers | 100 %, answering 98 % |
+| Another word from this list accepted | 33 %, mostly words that rhyme or share the vowel, such as *code* for *coat* |

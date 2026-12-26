@@ -17,9 +17,16 @@ export const adventure: Word[] = [
   { id: "car", target: "back", other: "tar" }, { id: "coast", target: "back", other: "toast" },
 ];
 
+/** Used by the other stories, in blocks of six and in My words. */
 export const morePractice: Word[] = [
   { id: "cap", target: "back", other: "tap" }, { id: "cable", target: "back", other: "table" },
   { id: "gown", target: "back", other: "down" }, { id: "go", target: "back", other: "dough" },
   { id: "call", target: "back", other: "tall" }, { id: "cart", target: "back", other: "tart" },
   { id: "kale", target: "back", other: "tail" }, { id: "code", target: "back", other: "toad" },
+  { id: "coat", target: "back", other: "tote" }, { id: "can", target: "back", other: "tan" },
+  { id: "cone", target: "back", other: "tone" }, { id: "kite", target: "back", other: "tight" },
+  { id: "core", target: "back", other: "tore" }, { id: "cot", target: "back", other: "tot" },
+  { id: "goo", target: "back", other: "dew" }, { id: "gull", target: "back", other: "dull" },
 ];
+/** Every word that can be practised. The check words stay apart: they would stop being a fair test. */
+export const practiceWords: Word[] = [...adventure, ...morePractice];

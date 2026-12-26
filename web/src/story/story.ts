@@ -2,15 +2,19 @@
 import { VoiceEngine } from "../engine";
 import type { Attempt, Contact, Word } from "../contracts";
 import { FaceStage } from "../stage";
-import { adventure, calibrationPhrases, checkWords } from "../words";
-import { mouthMap, picture, pictures, type Place, PLACES, world } from "./art";
+import { calibrationPhrases, checkWords, practiceWords } from "../words";
+import { mouthMap, picture, pictures, type Place, PLACES, stars } from "./art";
 import { grownUps } from "./grownups";
-import { anyTries, byNeed, forget, type Group, groupOf, keptApart, lastTries, practiceWords, record } from "./progress";
+import { anyTries, byNeed, finish, forget, type Group, groupOf, isFinished, keptApart, lastTries, record, talesByNeed } from "./progress";
 import { effect, hush, isMuted, type Line, setMuted, speak, text } from "./sound";
+import { type Tale, tales } from "./stories";
 
 type Mode = "camera" | "voice" | "demo";
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const TIMES: Record<Place, string> = { door: "night", gate: "dawn", car: "morning", coast: "morning", sea: "day" };
+/** The five stops of every story. The names come from the first one. */
+const STOPS: Place[] = ["door", "gate", "car", "coast", "sea"];
+/** What to do once the voice is known: a story, some words, or choose. */
+interface Plan { words?: Word[]; tale?: Tale }
 const STEPS = ["Your voice", "Your T and K", "Practice"];
 const icon = {
   home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M3.500 11.500 12 4l8.500 7.500M6 10v9.500h12V10"/></svg>`,
@@ -35,6 +39,7 @@ export class Story {
   private marked: { text: string; home: Contact; at: Contact | "between" }[] = [];
   private missed: string[] = [];
   private praise = 0;
+  private tale: Tale = tales[0];
   private crop = new URLSearchParams(location.search).has("record");
   private tag = 0;
 
@@ -42,7 +47,7 @@ export class Story {
     root.dataset.time = "night";
     root.innerHTML = `<div class="sky"></div><div class="stars"></div><div class="stage"></div>
       <div class="split"><span></span><span></span></div><div class="flash"></div><div class="bits" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i style="--a:${(i * 137) % 360}deg;--r:${28 + ((i * 53) % 40)};--c:var(${["--butter", "--coral", "--mint", "--cream"][i % 4]});--d:${(i % 5) * 30}ms"></i>`).join("")}</div>
-      <div class="world" data-place="door">${world().replace(/^<div class="sky"><\/div><div class="stars">[\s\S]*?<\/div>/, "")}</div>
+      <div class="world" data-place="door">${tales[0].scenery()}</div>
       <div class="page" aria-live="polite"></div>
       <div class="say-tag" aria-hidden="true"></div>
       <div class="hint" hidden role="status"></div>
@@ -52,7 +57,7 @@ export class Story {
         <button class="tool" data-do="sound" aria-pressed="false" aria-label="Turn the guide's voice off" title="Turn the guide's voice off">${icon.sound}</button>
         <button class="tool" data-do="info" aria-label="For grown-ups" title="For grown-ups">${icon.info}</button></header>
       <dialog>${grownUps}</dialog>`;
-    root.querySelector(".stars")!.innerHTML = world().match(/<div class="stars">([\s\S]*?)<\/div>/)![1];
+    root.querySelector(".stars")!.innerHTML = stars;
     const q = (s: string) => root.querySelector<HTMLElement>(s)!;
     this.el = { world: q(".world"), page: q(".page"), stage: q(".stage"), hint: q(".hint"), bits: q(".bits"), reel: q(".reel"), split: q(".split"), flash: q(".flash"), tag: q(".say-tag") };
     root.addEventListener("click", (e) => {
@@ -126,10 +131,10 @@ export class Story {
     const x = Math.min(3400 - seen, PLACES[place] - Math.max(0, (seen - 640) / 9));
     w.style.setProperty("--x", x.toFixed(0));
     w.dataset.place = place;
-    this.root.dataset.time = TIMES[place];
-    if (how === "drive") { w.style.setProperty("--ride", place === "sea" ? "980" : "620"); w.classList.add("driving"); await wait(3300); w.classList.remove("driving"); return; }
+    this.root.dataset.time = this.tale.times[STOPS.indexOf(place)];
+    if (how === "drive" && this.tale.rides[place]) { w.style.setProperty("--ride", String(this.tale.rides[place])); w.classList.add("driving"); await wait(3300); w.classList.remove("driving"); return; }
     w.style.setProperty("--kid", String(PLACES[place] + 66));
-    if (how === "walk") { w.classList.add("walking"); await wait(2700); w.classList.remove("walking"); }
+    if (how !== "cut") { w.classList.add("walking"); await wait(2700); w.classList.remove("walking"); }
   }
   private drop(id: string, place: Place): void {
     const g = this.el.world.querySelector(".items")!, x = PLACES[place] + (place === "car" ? 330 : 400);
@@ -143,7 +148,7 @@ export class Story {
     this.show("home", `<div class="home"><h1>Inside Voice</h1><p class="lead">${text("door")}</p>
       <p class="sub">Say a word. Your cheek turns to glass, and you see where your tongue went, drawn from your voice alone.</p>
       <div class="btns"><button class="btn" data-go="camera">Start with my face</button></div>
-      <div class="btns three"><button class="link" data-go="voice">Voice only</button><button class="link" data-go="demo">Watch a demo</button><button class="link" data-go="words">My words</button></div>
+      <div class="btns three"><button class="link" data-go="voice">Voice only</button><button class="link" data-go="demo">Demo</button><button class="link" data-go="stories">Stories</button><button class="link" data-go="words">My words</button></div>
       <p class="fine">Nothing you say or show leaves this page. Not a medical device.</p></div>`);
     const wide = innerWidth >= 820;
     this.stage.place(wide ? 0.7 : 0.47, wide ? 0.5 : 0.335);
@@ -154,10 +159,20 @@ export class Story {
     const go = await this.choose();
     this.tag++;
     this.el.tag.textContent = "";
+    if (go === "stories") {
+      const tale = await this.library();
+      if (!tale) return this.leave();
+      this.setTale(tale);
+      return this.begin(await this.how(`<p class="caption">${tale.title}</p>`), { tale });
+    }
     if (go !== "words") return this.begin(go as Mode);
     const list = await this.words(true);
     if (!list) return this.leave();
-    await this.begin(list.mode, list.words);
+    await this.begin(list.mode, { words: list.words });
+  }
+  private async how(top: string): Promise<Mode> {
+    this.show("ask", `${top}<div class="btns two"><button class="btn" data-go="camera">With my face</button><button class="btn quiet" data-go="voice">Voice only</button></div>`);
+    return (await this.choose()) as Mode;
   }
 
   /** On the first page the head keeps saying TEA and KEY. The tongue is a stored result of the same network. */
@@ -176,7 +191,7 @@ export class Story {
     }
   }
 
-  private async begin(mode: Mode, words?: Word[]): Promise<void> {
+  private async begin(mode: Mode, plan: Plan = {}): Promise<void> {
     this.mode = mode;
     this.stop = new AbortController();
     const wide = innerWidth >= 820;
@@ -204,11 +219,19 @@ export class Story {
     if (mode === "demo") return this.demo();
     if (this.recall()) {
       this.show("same-voice", `<p class="caption">Is it still you? I remember how this voice moves its tongue.</p><div class="btns two"><button class="btn" data-go="yes">Yes, it's me</button><button class="btn quiet" data-go="no">Someone new</button></div>`);
-      if ((await this.choose()) === "yes") { if (words) await this.practise(words); else await this.practise(); return this.sea(false); }
+      if ((await this.choose()) === "yes") return this.play(plan, false);
       this.engine.voice = null;
     }
     await this.wake();
-    await this.look(words);
+    await this.look(plan);
+  }
+  /** both: the K already works, so the story starts with the front word, to watch the tongue switch. */
+  private async play(plan: Plan, both: boolean): Promise<void> {
+    if (plan.words) { await this.practise(plan.words); return this.menu(); }
+    const tale = plan.tale ?? await this.library();
+    if (!tale) return this.menu();
+    await this.road(tale, both);
+    await this.menu();
   }
 
   private async loading(): Promise<void> {
@@ -311,27 +334,45 @@ export class Story {
   }
 
   // Scene 2
-  private async look(words?: Word[]): Promise<void> {
+  private async look(plan: Plan): Promise<void> {
     let attempts = await this.name("step2");
     let result = this.engine.check(attempts, checkWords);
     if (result.pattern === "unclear") { this.show("check", `<p class="caption">${text("unclear")}</p>`); await speak("unclear"); attempts = await this.name("recheck"); result = this.engine.check(attempts, checkWords); }
     this.marked = this.marks(attempts); this.missed = result.practise;
     const line: Line = result.pattern === "apart" ? "apart" : result.pattern === "together" ? "together" : result.pattern === "mixed" ? "mixed" : "unclear";
-    this.sheet(words ? 372 : 384);
-    this.show("result", `${mouthMap(this.marked)}<p class="caption">${text(line)}</p><div class="btns ${result.pattern === "apart" ? "two" : ""}"><button class="btn" data-go="go">${result.pattern === "apart" ? words ? "To my words" : "Take it for a drive" : "Show me the way"}</button>${result.pattern === "apart" ? `<button class="btn quiet" data-go="end">I'm done</button>` : ""}</div>${result.pattern === "together" ? `<p class="status">One check on one day. A speech therapist can tell you more.</p>` : ""}`);
+    this.sheet(plan.words ? 372 : 384);
+    this.show("result", `${mouthMap(this.marked)}<p class="caption">${text(line)}</p><div class="btns ${result.pattern === "apart" ? "two" : ""}"><button class="btn" data-go="go">${plan.words ? "To my words" : "To the stories"}</button>${result.pattern === "apart" ? `<button class="btn quiet" data-go="end">I'm done</button>` : ""}</div>${result.pattern === "together" ? `<p class="status">One check on one day. A speech therapist can tell you more.</p>` : ""}`);
     const go = await this.said(line);
     this.sheet(null);
     if (go === "end") return this.leave();
     await this.intro(2, "step3", "Now we practise", "Say the word on the screen, and you get the thing your tongue said. If it goes to the front, you will see it, and we try again.");
-    if (words) { await this.practise(words); return this.sea(false); }
-    await this.road(result.pattern === "apart");
+    await this.play(plan, result.pattern === "apart");
   }
 
   // Scenes 3 to 7
-  private async road(both: boolean): Promise<void> {
-    const steps: [Word, Place, Line][] = [[adventure[0], "door", "key"], [adventure[1], "gate", "gate"], [adventure[2], "car", "car"], [adventure[3], "coast", "coast"]];
-    for (const [i, [word, place, line]] of steps.entries()) {
-      if (i === 3) await this.go(place, "drive"); else if (i) await this.go(place);
+  private setTale(tale: Tale): void {
+    const w = this.el.world;
+    this.tale = tale;
+    w.className = "world"; w.dataset.tale = tale.id; w.innerHTML = tale.scenery();
+    w.style.setProperty("--ride", "0");
+    void this.go("door", "cut");
+  }
+  /** Every story there is, with the one that helps this person most in front. */
+  private async library(): Promise<Tale | null> {
+    const order = talesByNeed(tales), dot = (w: Word) => ({ first: "f", new: "", easy: "b" })[groupOf(w.id)];
+    this.root.classList.add("listing");
+    this.show("library", `<div class="list" tabindex="-1"><h2 class="title">Pick a story</h2><p class="why">Every story practises four words, and each word opens the way.</p><div class="tales">${order.map((t, i) => `<button class="tale" data-go="${t.id}">${t.cover}<span class="badge">${isFinished(t.id) ? "Finished" : i ? "" : anyTries() ? "Best for you now" : "Start here"}</span><b>${t.title}</b><span>${t.about}</span><span class="say">${t.words.map((w) => `<span><i class="${dot(w)}"></i>${w.id}</span>`).join("")}</span></button>`).join("")}</div></div>
+      <button class="link" data-go="back">Back</button>`);
+    const go = await this.said("stories");
+    this.root.classList.remove("listing");
+    return tales.find((t) => t.id === go) ?? null;
+  }
+  private async road(tale: Tale, both: boolean): Promise<void> {
+    this.pair = { front: null, back: null };
+    this.setTale(tale);
+    for (const [i, word] of tale.words.entries()) {
+      const place = STOPS[i], line = tale.lines[i];
+      if (i) await this.go(place, "drive");
       this.show("mission", `<p class="caption">${text(line)}</p><div class="row" style="justify-content:center">${picture(word.id)}<p class="word">${big(word.id)}</p></div>`);
       this.el.world.classList.remove("locked-shake"); void this.el.world.offsetWidth; this.el.world.classList.add("locked-shake");
       await speak(line);
@@ -340,14 +381,13 @@ export class Story {
       this.clear();
       effect("open");
       this.el.flash.classList.remove("go"); void this.el.flash.offsetWidth; this.el.flash.classList.add("go");
-      if (i === 0) this.el.world.classList.add("door-open");
-      if (i === 1) this.el.world.classList.add("gate-open");
-      if (i === 2) this.el.world.classList.add("in-car");
+      this.el.world.classList.add(...tale.opens[i].split(" ").filter(Boolean));
       this.show("won", `<p class="caption">${made ? "Your tongue touched the back. That made it!" : "We'll come back to this one."}</p><div class="row" style="justify-content:center">${picture(word.id)}<p class="word">${big(word.id)}</p></div>`);
       await speak(made ? "back" : "skip");
       await wait(300);
     }
     await this.sea();
+    if (this.mode !== "demo") finish(tale.id);
   }
 
   /** For someone whose K already works: say the front word first, to watch the tongue switch. */
@@ -457,34 +497,36 @@ export class Story {
   }
 
   // Scenes 7 and 8
-  private async sea(arrive = true): Promise<void> {
+  private async sea(): Promise<void> {
     this.stage.showTarget(null);
-    if (arrive) {
     await this.go("sea", "drive");
     effect("sea");
-    this.show("sea", `<p class="phrase" style="text-align:center">${text("sea")}</p>`);
-    await speak("sea");
+    this.show("sea", `<p class="phrase" style="text-align:center">${text(this.tale.end)}</p>`);
+    await speak(this.tale.end);
     await wait(1600);
     if (this.pair.front && this.pair.back) await this.sideBySide(this.pair.front, this.pair.back);
-    } else void this.go("sea", "cut");
+  }
+  /** What next: another story, the hardest words, any word, or the same eight pictures to see what changed. */
+  private async menu(): Promise<void> {
+    this.stage.showTarget(null);
+    void this.go("sea", "cut");
     for (;;) {
       const again = this.mode !== "demo";
       this.sheet(again ? 262 : 226, 236);
-      this.show("end", `<p class="caption">${again ? text("next") : "Now try it with your own voice."}</p><div class="btns two">${again ? `<button class="btn" data-go="more">Six words</button><button class="btn quiet" data-go="words">My words</button>` : `<button class="btn" data-go="camera">Start with my face</button><button class="btn quiet" data-go="voice">Voice only</button>`}</div><div class="links">${again && this.marked.length ? `<button class="link" data-go="recheck">Name the pictures again</button>` : ""}${this.pair.front && this.pair.back ? `<button class="link" data-go="compare">See the two tongues</button>` : ""}${again ? `<button class="link" data-go="home">Finish</button>` : ""}</div>`);
+      this.show("end", `<p class="caption">${again ? text("next") : "Now try it with your own voice."}</p><div class="btns two">${again ? `<button class="btn" data-go="tale">Another story</button><button class="btn quiet" data-go="more">My hardest six</button>` : `<button class="btn" data-go="camera">Start with my face</button><button class="btn quiet" data-go="voice">Voice only</button>`}</div><div class="links">${again ? `<button class="link" data-go="words">My words</button>` : ""}${again && this.marked.length ? `<button class="link" data-go="recheck">Name the pictures again</button>` : ""}${this.pair.front && this.pair.back ? `<button class="link" data-go="compare">See the two tongues</button>` : ""}${again ? `<button class="link" data-go="home">Finish</button>` : ""}</div>`);
       if (again) void speak("next");
       const go = await this.choose();
       hush();
       this.sheet(null);
       if (go === "compare") await this.sideBySide(this.pair.front!, this.pair.back!);
+      else if (go === "tale") { const tale = await this.library(); if (tale) await this.road(tale, false); }
       else if (go === "more") await this.practise();
       else if (go === "words") { const list = await this.words(false); if (list) await this.practise(list.words); }
       else if (go === "recheck") await this.recheck();
       else if (go === "home") { this.show("bye", `<p class="phrase" style="text-align:center">${text("bye")}</p>`); await speak("bye"); return this.leave(); }
-      else { this.pair = { front: null, back: null }; this.reset(); return this.begin(go as Mode); }
+      else { this.pair = { front: null, back: null }; this.setTale(tales[0]); return this.begin(go as Mode); }
     }
   }
-  private reset(): void { this.el.world.classList.remove("door-open", "gate-open", "in-car"); this.el.world.style.setProperty("--ride", "0"); void this.go("door", "cut"); }
-
   private async sideBySide(a: Attempt, b: Attempt): Promise<void> {
     const spans = this.el.split.querySelectorAll("span"), word = (x: Attempt) => { const w = practiceWords.find((k) => k.id === x.word); return x.verdict?.kind === "front" && w?.other ? w.other : x.word; };
     spans[0].textContent = word(a).toUpperCase(); spans[1].textContent = word(b).toUpperCase();
@@ -513,7 +555,7 @@ export class Story {
     const part = (g: Group) => { const list = order.filter((w) => groupOf(w.id) === g); return list.length ? `<h3>${names[g]}</h3><div class="cards">${list.map(card).join("")}</div>` : ""; };
     this.root.classList.add("listing");
     this.show("words", `<div class="list" tabindex="-1"><h2 class="title">My words</h2><p class="why">${anyTries() ? `Tap a word to work on it. <i class="b"></i> went to the back, <i class="f"></i> went to the front.` : "All the words. Tap one to work on it, or let me choose."}</p>${part("first")}${part("new")}${part("easy")}<h3>Kept for the check</h3><p class="why">We never practise these, so naming them again is a fair test.</p><p class="kept">${keptApart.map((w) => `<span>${picture(w.id)}${w.id}</span>`).join("")}</p></div>
-      <div class="btns two">${outside ? `<button class="btn" data-go="camera">With my face</button><button class="btn quiet" data-go="voice">Voice only</button>` : `<button class="btn" data-go="six">Practise the first six</button><button class="btn quiet" data-go="back">Back</button>`}</div>${outside ? `<button class="link" data-do="home">Back</button>` : ""}`);
+      <div class="btns two">${outside ? `<button class="btn" data-go="camera">With my face</button><button class="btn quiet" data-go="voice">Voice only</button>` : `<button class="btn" data-go="six">Practise my hardest six</button><button class="btn quiet" data-go="back">Back</button>`}</div>${outside ? `<button class="link" data-do="home">Back</button>` : ""}`);
     void speak(anyTries() ? "words" : "wordsnew");
     let go = await this.choose(), words = order.slice(0, 6);
     if (go.startsWith("one:")) {
@@ -522,8 +564,7 @@ export class Story {
       go = "voice";
       if (outside) {
         this.root.classList.remove("listing");
-        this.show("ask", `<div class="row" style="justify-content:center">${picture(one.id)}<p class="word">${big(one.id)}</p></div><div class="btns two"><button class="btn" data-go="camera">With my face</button><button class="btn quiet" data-go="voice">Voice only</button></div>`);
-        go = await this.choose();
+        go = await this.how(`<div class="row" style="justify-content:center">${picture(one.id)}<p class="word">${big(one.id)}</p></div>`);
       }
     }
     hush();
@@ -539,7 +580,7 @@ export class Story {
       let hits = 0;
       const dots: string[] = [];
       this.stage.showTarget("back");
-      this.show("round", `<div class="row"><div style="flex:1;max-width:260px">${mouthMap([], "back")}</div><p class="phrase" style="flex:1">${n === 3 ? "Three times" : "Six words"}</p></div>`);
+      this.show("round", `<div class="row"><div style="flex:1;max-width:260px">${mouthMap([], "back")}</div><p class="phrase" style="flex:1">${n === 3 ? "Three times" : anyTries() ? "Your hardest six" : "Six words"}</p></div>`);
       await speak(line);
       for (const [i, w] of list.entries()) {
         this.stage.showTarget("back");
@@ -573,6 +614,7 @@ export class Story {
     this.demoSays = ["front", "back", "back", "back", "back"];
     this.show("demo", `<p class="caption">${text("demo")}</p><div class="btns"><button class="btn" data-go="go">Show me</button></div>`);
     await this.said("demo");
-    await this.road(false);
+    await this.road(tales[0], false);
+    await this.menu();
   }
 }

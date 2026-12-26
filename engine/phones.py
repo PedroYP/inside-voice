@@ -43,10 +43,10 @@ def align(L, seq, least=2):
     return total, np.array([st[s][0] for s in path[::-1]])
 # ---- The word check, mirrored in web/src/engine/words.ts ----
 TONGUE = ["T", "D", "K", "G"]
-NEAR = {"IY": "IY IH", "IH": "IH IY", "EY": "EY EH IH", "EH": "EH EY AE", "AE": "AE EH AH AA", "AH": "AH AA AE UH", "AA": "AA AO AH AE", "AO": "AO AA OW AH", "OW": "OW AO UH AH", "UW": "UW UH", "AW": "AW AA AE AH", "AY": "AY AA AH", "AH*": "AH UH OW IH", "R": "R ER AH", "L": "L OW W UH", "N": "N M NG", "P": "P B T K", "B": "B P V D", "T": "T D K P sil", "D": "D T B sil", "S": "S Z SH TH", "sil": "sil"}
+NEAR = {"IY": "IY IH", "IH": "IH IY", "EY": "EY EH IH", "EH": "EH EY AE", "AE": "AE EH AH AA", "AH": "AH AA AE UH", "AA": "AA AO AH AE", "AO": "AO AA OW AH", "OW": "OW AO UH AH", "UW": "UW UH", "AW": "AW AA AE AH", "AY": "AY", "AHL": "AH AA AO OW UH", "AH*": "AH UH OW IH", "R": "R ER AH", "L": "L OW W UH", "N": "N M NG", "P": "P B T K", "B": "B P V D", "T": "T D K P sil", "D": "D T B sil", "S": "S Z SH TH", "sil": "sil"}
 OTHERS = [p for p in P if p not in TONGUE + ["sil"]]
 CONS = [p for p in "P B CH JH F V TH DH S Z SH ZH HH M N L R W Y".split()]
-SAY = {"key": "IY", "gate": "EY T", "car": "AA R", "coast": "OW S T", "cap": "AE P", "cable": "EY B AH* L", "gown": "AW N", "go": "OW", "tea": "IY", "date": "EY T", "tar": "AA R", "toast": "OW S T", "call": "AO L", "cart": "AA R T", "kale": "EY L", "code": "OW D", "tape": "EY P", "cape": "EY P", "tub": "AH B", "cub": "AH B", "corn": "AO R N", "tool": "UW L", "gear": "IH R", "deer": "IH R"}
+SAY = {"key": "IY", "gate": "EY T", "car": "AA R", "coast": "OW S T", "cap": "AE P", "cable": "EY B AH* L", "gown": "AW N", "go": "OW", "tea": "IY", "date": "EY T", "tar": "AA R", "toast": "OW S T", "call": "AO L", "cart": "AA R T", "kale": "EY L", "code": "OW D", "tape": "EY P", "cape": "EY P", "tub": "AH B", "cub": "AH B", "corn": "AO R N", "tool": "UW L", "gear": "IH R", "deer": "IH R", "coat": "OW T", "tote": "OW T", "can": "AE N", "tan": "AE N", "cone": "OW N", "tone": "OW N", "kite": "AY T", "tight": "AY T", "core": "AO R", "tore": "AO R", "cot": "AA T", "tot": "AA T", "goo": "UW", "dew": "UW", "gull": "AHL L", "dull": "AHL L", "toad": "OW D"}
 PRIOR, SWITCH = .5, 2.5
 def path(E, need=2):
     """E: (T, K) one column per part of the word. Silence may come first and last, and the end of the word may be missing."""
