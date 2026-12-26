@@ -4,12 +4,13 @@
 
 | Who | Words | Right when it answers | Answers | Kind of test |
 |---|---|---|---|---|
-| **30 children, 6 to 11 years**, saying *tap, cap, gap* | 174 | **89.3 %** | 91 % | real recordings, analysis added after the first look |
-| **25 children, 5 to 12 years**, eight T/D words and *kitchen* | 220 | **86.3 %** | 83 % | real recordings, everything fixed before the run |
-| 9 synthetic adult voices, whole path on single words | 108 | 100 % | 94 % | voices first heard after the last change |
-| 16 adults, sounds inside sentences | 219 | 98.6 % | 92 % | real recordings, cut chosen on the same speakers |
+| **25 children, 5 to 12 years**, eight T/D words and *kitchen* | 220 | **91.9 %** | 90 % | real recordings, second look (section 11) |
+| **30 children, 6 to 11 years**, mostly *tap, cap, gap* | 174 | **91.0 %** | 95 % | real recordings, second look (section 11) |
+| 21 synthetic adult voices, single words | 252 | 100 % | 99 % | limits of the rule were chosen on these voices |
+| The same 21 voices through a simulated poor microphone | 336 | 100 % | 96 % | nothing fitted |
+| 16 adults, sounds inside sentences, tongue height alone | 219 | 98.6 % | 92 % | real recordings, cut chosen on the same speakers |
 
-Worst known case: children saying T before "ee" (*tea, teeth*). Details in section 9.
+The product also checks that the right word was said (section 12). Worst known case: children saying T before "ee": *tea* 79 %, *teeth* 65 %. Details in sections 9 and 11.
 Nobody here had a speech disorder, and labels tell us what was said, not where the tongue really was.
 
 Sections 1 to 7 use the TIMIT sample shipped with NLTK: 16 adult English speakers, 160 sentences, 490 s.
@@ -152,3 +153,38 @@ Not the same as the app: calibration used word lists, there were fewer own T wor
 | Redmi Note 11 Pro+ 5G, demo mode | 50 frames per second, 1.5 to 1.7 s from word to replay |
 | Not measured yet | live use by a real person on camera, noisy rooms, other phones |
 
+## 11. Reading front or back twice (`two_readings.py`)
+
+After a teammate tried the app, a *cape* came out as *tape* on the phone. The first version only looked at the height of the tongue. The second version adds one linear layer on the same network that names the sound of every 20 ms frame. It was taught only with 37 synthetic voices (Kokoro), half of the seconds through a simulated poor microphone.
+
+Rule: when both readings agree, answer. When one is undecided, the other answers. When they disagree, "say it again". The limits were set on 21 other synthetic voices, before scoring the children. The children's recordings are the same as in section 9, so this is a second look at them, with nothing fitted to them.
+
+| Who | Tongue height alone | Two readings |
+|---|---|---|
+| 25 children, longer lists, 220 words | 86.3 %, answering 83 % | **91.9 %, answering 90 %** |
+| 30 children, mostly *tap, cap, gap*, 174 words | 89.3 %, answering 91 % | **91.0 %, answering 95 %** |
+| 21 synthetic voices, poor microphone, 336 words | 96.6 %, answering 88 % | **100 %, answering 96 %** |
+
+By word, longer lists: *tiger* and *toothbrush* 100 %, *duck* and *tomato* 96 %, *toe* and *kitchen* 95 %, *tap* 91 %, *tea* 79 %, *teeth* 65 %.
+By age: under 8, 79 % (33 words) and 85 % (53 words). 8 and over, 94.5 % and 93.8 %.
+
+## 12. Was it the right word? (`word_check.py`)
+
+The first version accepted any word: *sea* passed as *tea*. Now the expected word is compared with other first sounds, other vowels and any other run of sounds (goodness of pronunciation, [Witt and Young, 2000](https://doi.org/10.1016/S0167-6393(99)00044-8)). T, D, K and G count as the same here, because telling them apart is the tongue's job. Limits chosen on the 21 synthetic voices.
+
+The first run on the children used a stricter limit for the first sound: it accepted 91 % of the right words and 5 % of the others. It also refused a clear synthetic *tea*. Telling a child "that was another word" when it was not is the worse mistake, so we loosened that limit. These are the numbers with the limit we ship.
+
+| Asked for *cap*, 54 children said | Accepted |
+|---|---|
+| *tap*, *cap*, *gap* (194 words, all should pass) | 96 %, 91 %, 91 % |
+| *chap* | 39 % |
+| *bap* | 23 % |
+| *rap* | 9 % |
+| *Sam* (the *sea* for *tea* mistake) | 9 % |
+| *sham* | 0 % |
+
+It does not check the end of the word: *cape* and *cake* pass as the same.
+
+## 13. The phone's own microphone
+
+A laptop loudspeaker said the sentences and words of one synthetic voice (matilda) to the phone (Redmi Note 11 Pro+ 5G) in a room with background noise. The three sentences ended by themselves 4 to 7 s after they began. Of the eight words after the check, seven were right and *key* came out as front. When the phone is hot it lowers its speed: one second of sound took 2.1 s instead of 1.1 s, and the replay comes later.

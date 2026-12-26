@@ -14,11 +14,14 @@ Clinics can show the tongue with ultrasound, and studies with children who swap 
 
 ## What happens
 
-1. **Wake up your tongue.** Three short sentences teach the network this person's range. None of them has a K or a G, because a child who can't say K can't calibrate with one.
-2. **Tongue check.** Eight pictures to name. Each K is compared with this person's *own* T.
+1. **Your voice.** Three short sentences, at your own pace, teach the network this person's range. None of them has a K or a G, because a child who can't say K can't calibrate with one.
+2. **Your T and your K.** Eight pictures to name. Each K is compared with this person's *own* T.
 3. **Four words, one trip.** A key, a gate, a car, the coast. The word you *said* is the thing you *get*. Your tongue is replayed inside your own cheek.
 4. **Same face, different tongue.** Your *tea* and your *key*, side by side.
-5. **Practice and re-check.** Blocks of six words, five right to move on, and the first eight pictures again, which were never practised.
+5. **Practice and re-check.** Blocks of six words, the hardest for this person first, and then the first eight pictures again, which were never practised.
+6. **My words.** Every word in the app, sorted by how often it went to the front.
+
+A voice explains what each step is for, and says what happened after every word. Say another word, *sea* for *tea*, and it notices and asks again.
 
 There is a **voice only** mode, a **demo** with a synthetic voice, and a **recording mode** that never shows anything above the nose.
 
@@ -31,10 +34,11 @@ camera ─────► face mesh ─► where the mouth is, how the head is t
 ```
 
 - **Voice to tongue.** The first 9 layers of WavLM-large and the linear map published with SPARC, which was fitted to sensors glued to a real speaker's tongue. We cut it from 1262 MB to 98 MB so it runs in a browser tab. It gives **three real points**: tip, middle and back. The rest of the outline is drawn between them.
-- **Front or back.** No classifier. The rule is one subtraction: how high the back is minus how high the tip is, compared with the same number in this person's own T. When it is close, the app says it isn't sure.
+- **Front or back, read twice.** First the tongue: how high the back is minus how high the tip is, compared with the same number in this person's own T. Then the sound: one linear layer on the same network names each 20 ms. When the two disagree, the app says it isn't sure.
+- **The right word.** The same layer compares the expected word with its rivals (goodness of pronunciation, [Witt and Young, 2000](https://doi.org/10.1016/S0167-6393(99)00044-8)). It learned only from synthetic voices.
 - **The drawing.** When the answer is "front" or "back", the drawing closes the last gap to the roof of the mouth. The network decides *where*; it does not measure the gap.
 - **The cheek.** The face mesh says where the skin is; a shader opens it and draws a 3D mouth behind it, turned a little further than the face so the tongue can be seen from the side.
-- **Privacy.** Sound and picture stay in the page's memory. No account, no server that listens, no recording. After the first visit it works without a connection.
+- **Privacy.** Sound and picture stay in the page's memory. The only thing kept is the list in *My words*, on the device: which words went to the front or the back. No account, no server that listens, no recording. After the first visit it works without a connection.
 
 The method (word pairs, blocks, when to show the tongue and when to stop showing it) follows published speech therapy procedures, listed with their sources in the app under **For grown-ups**.
 
@@ -44,16 +48,21 @@ Everything, including what failed, is in [eval/RESULTS.md](eval/RESULTS.md).
 
 | Does it tell K/G from T/D? | Right, when it answers | Answers |
 |---|---|---|
-| **30 children, 6 to 11 years**, real recordings of *tap, cap, gap* | **89 %** | 91 % |
-| **25 children, 5 to 12 years**, real recordings of longer word lists | **86 %** | 83 % |
-| 16 adults, real recordings of sentences | 98.6 % | 92 % |
-| 9 synthetic voices it had never heard, whole path | 100 % | 94 % |
+| **25 children, 5 to 12 years**, real recordings of word lists | **92 %** | 90 % |
+| **30 children, 6 to 11 years**, real recordings, mostly *tap, cap, gap* | **91 %** | 95 % |
+| 21 synthetic voices through a simulated poor microphone | 100 % | 96 % |
 
-The children's recordings come from [UltraSuite](https://ultrasuite.github.io/) and were used only to test, never to tune. These children do not swap the sounds. The weak spot is T before "ee": *tea* came out right 67 % of the time and *teeth* 50 %, and children under 8 do worse than older ones.
+| Does it notice another word? Asked for *cap*, 54 children said | Accepted |
+|---|---|
+| *tap*, *cap* or *gap* (should pass) | 93 % |
+| *Sam*, *sham* or *rap* | 6 % |
+| *bap* or *chap*, which sound closer | 31 % |
+
+The children's recordings come from [UltraSuite](https://ultrasuite.github.io/) and were used only to test, never to tune. These children do not swap the sounds. The weak spot is T before "ee": *tea* came out right 79 % of the time and *teeth* 65 %, and children under 8 do worse than older ones (79 to 85 %).
 
 | On a real device | |
 |---|---|
-| From the end of the word to the replay, Redmi Note 11 Pro+ 5G, demo voice | 1.5 to 1.7 s |
+| From the end of the word to the replay, Redmi Note 11 Pro+ 5G, demo voice | 1.5 to 1.7 s, longer when the phone is hot |
 | Drawing on the same phone, demo mode | 50 frames per second |
 | Browser against our Python reference | r = 0.995 |
 
@@ -75,6 +84,8 @@ pip install torch transformers safetensors onnx onnxruntime numpy scipy soundfil
 python tools/prepare_weights.py models/src models/sparc9   # keep 9 layers of 24
 python tools/export_onnx.py                                # one graph, one second in, 50 frames out
 python tools/quantize.py 4                                 # 98 MB
+python tools/phone_voices.py 0 1                           # synthetic speech for the sound layer (kokoro-onnx)
+python tools/phone_features.py 0 1 && python tools/train_phones.py && python tools/add_phones.py
 python tools/pack_web_model.py                             # 20 MB parts in web/public/model
 
 # 2. The app

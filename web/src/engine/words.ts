@@ -45,7 +45,7 @@ function loop(rows: Float32Array[]): number {
   return Math.max(...d);
 }
 
-export interface Heard { /** First sound: how much better T, D, K or G fit than any other. */ first: number; /** The vowel: how much better the expected one fits than any other. */ vowel: number; /** Whole word against anything, per frame. */ fit: number; /** K or G against T or D. */ back: number }
+export interface Heard { /** First sound: how much better T, D, K or G fit than any other. */ first: number; /** The vowel: how much better the expected one fits than any other. */ vowel: number; /** Whole word against anything, per frame. */ fit: number; /** K or G against T or D. */ back: number; /** Frames with any speech sound in them. */ speech: number }
 
 /** phones: 50 x 40 scores. end: last frame with voice. */
 export function hear(phones: Float32Array, word: string, end: number): Heard | null {
@@ -58,5 +58,6 @@ export function hear(phones: Float32Array, word: string, end: number): Heard | n
   const say = (first: number[], after = tail) => path([sil, col(first), ...after, sil]), near = at(NEAR[rest.split(" ")[0]]);
   const best = say(TONGUE), other = Math.max(...CONSONANTS.map((c) => say([c])));
   const vowel = best - Math.max(...VOWELS.filter((v) => !near.includes(v)).map((v) => say(TONGUE, [col([v]), ...tail.slice(1)])));
-  return { first: best - other, vowel, fit: (best - loop(rows)) / rows.length, back: say(BACK) - say(FRONT) };
+  const speech = rows.filter((r) => Math.max(...r.subarray(1)) > r[0]).length;
+  return { speech, first: best - other, vowel, fit: (best - loop(rows)) / rows.length, back: say(BACK) - say(FRONT) };
 }

@@ -38,7 +38,7 @@ def scores(SET, prompts, said=None):
         z = D[k + "|h"].astype(np.float32) @ m["W"] + m["b"]; r = D[k + "|r"]; end = min(50, int(np.flatnonzero(r > r.max() * .08)[-1]) + 3)
         for p in prompts: R.append((who, w, p, *hear(z, m["prior"], p, end)))
     return R
-FIRST, VOWEL, FIT = 0, -6, -.4  # chosen on eleven + final (synthetic) before the children's recordings were scored
+FIRST, VOWEL, FIT = -7, -6, -.4  # chosen on synthetic voices. FIRST was 0 in the first run on the children; it went down after a synthetic "tea" was refused
 def ok(r): return r[3] > FIRST and r[4] > VOWEL and r[5] > FIT
 if __name__ == "__main__" and sys.argv[1] == "score":
     import engine.phones as e

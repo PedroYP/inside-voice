@@ -180,7 +180,7 @@ dialog h2 { font-weight: 900; font-size: 32px; line-height: 1; margin-bottom: 10
 @media (hover: hover) { .card:hover { background: rgb(255 244 223 / .2); } }
 
 @media (min-width: 820px) {
-  #app { --sheet: 214px; --strip: min(300px, 36vh); }
+  #app { --sheet: 240px; --strip: min(290px, 34vh); }
   [data-scene="home"] { --sheet: 92px !important; --strip: 230px !important; }
   #app[data-mode="camera"] { --strip: 200px; }
   .page { padding-bottom: 24px; } .page > * { max-width: 860px; }

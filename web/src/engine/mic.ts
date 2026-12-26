@@ -46,13 +46,13 @@ export class Mic {
     for (const f of this.listeners) f();
   }
 
-  /** How loud it is now, and how loud speech has to be here. The room is the quietest part of the last ten seconds, so long talking is never taken for noise. */
+  /** How loud it is now (60 ms), and how loud speech has to be here. The room is the quietest part of the last ten seconds, so long talking is never taken for noise. */
   level(): { now: number; gate: number } {
     const known = Array.from(this.levels.subarray(0, Math.min(this.heard, this.levels.length))).filter((v) => v > 2e-6).sort((a, b) => a - b);
     const at = (p: number) => known[Math.floor((known.length - 1) * p)] ?? 0;
     const room = at(0.06), loud = at(0.97);
-    const gate = Math.max(room * 3, 0.0015);
-    return { now: this.levels[(this.heard - 1 + this.levels.length) % this.levels.length], gate: loud > room * 6 ? Math.min(gate, Math.max(loud * 0.22, 0.0015)) : gate };
+    const gate = Math.max(room * 2.1, 0.0015), last = (k: number) => this.levels[(this.heard - k + this.levels.length) % this.levels.length];
+    return { now: (last(1) + last(2)) / 2, gate: loud > room * 6 ? Math.min(gate, Math.max(loud * 0.22, 0.0015)) : gate };
   }
 
   onChunk(f: () => void): () => void {

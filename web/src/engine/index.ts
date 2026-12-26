@@ -19,7 +19,9 @@ const SENTENCE = 1.15;
 const REST = 1.5;
 
 /** The word check (eval/word_check.py). Chosen on synthetic voices. */
-const FIRST_SOUND = 0;
+/** Fewer frames of speech than this is a chair or a door. */
+const NOISE = 5;
+const FIRST_SOUND = -7;
 const VOWEL = -6;
 const WHOLE_WORD = -0.4;
 /** Second reading of front or back, from the sound of the word. Below this it stays out. */
@@ -101,7 +103,8 @@ export class VoiceEngine implements Engine {
   private learn(at: number, gate: number): void {
     const second = this.mic.read(at, RATE), r = loudness(second), live = Array.from({ length: 50 }, (_, t) => r[t * 2] > gate), n = live.filter(Boolean).length;
     if (n > 20 || this.lastVoice < 0) this.lastVoice = at;
-    if (n >= 8) this.learning.push(this.tongue(second).then(({ track }) => live.forEach((on, t) => on && this.rows.push(track.map((v) => v[t])))));
+    // A slow or hot phone falls behind: a few seconds of voice are enough, so nobody waits for the rest.
+    if (n >= 8 && this.jobs.size < 4) this.learning.push(this.tongue(second).then(({ track }) => live.forEach((on, t) => on && this.rows.push(track.map((v) => v[t])))));
   }
 
   startLearning(): void { this.rows = []; this.learning = []; this.lastVoice = -1; }
@@ -168,7 +171,7 @@ export class VoiceEngine implements Engine {
     let contactAt = 14;
     for (let t = 14; t <= 19; t++) if (height(t) > height(contactAt)) contactAt = t;
     if (new URLSearchParams(location.search).has("debug")) console.log("heard", word, JSON.stringify(sounds), "lift", (sum - (range.front ?? 0)).toFixed(2), verdict?.kind);
-    return { word, frames, contactAt, lift: sum, sound: sounds?.back ?? 0, verdict, heard: !sounds || (sounds.first > FIRST_SOUND && sounds.vowel > VOWEL && sounds.fit > WHOLE_WORD) ? "word" : "other", audio: second, startedAt };
+    return { word, frames, contactAt, lift: sum, sound: sounds?.back ?? 0, verdict, heard: sounds && sounds.speech < NOISE ? "noise" : !sounds || (sounds.first > FIRST_SOUND && sounds.vowel > VOWEL && sounds.fit > WHOLE_WORD) ? "word" : "other", audio: second, startedAt };
   }
 
   async listen(word: Word, onVoice: (speaking: boolean) => void, signal?: AbortSignal): Promise<Attempt> {
@@ -180,7 +183,7 @@ export class VoiceEngine implements Engine {
       while (start < 0) {
         await this.chunk(signal);
         const now = this.mic.total, l = this.mic.level();
-        loud = l.now > l.gate * 1.2 ? loud + 1 : 0;
+        loud = l.now > l.gate * 1.1 ? loud + 1 : 0;
         if (loud >= 2 && now > armed + 1600) start = now - 480 * loud;
       }
       onVoice(true);
@@ -196,7 +199,8 @@ export class VoiceEngine implements Engine {
       const from = start - RATE * 0.45;
       const word0 = from + findOnset(this.mic.read(from, Math.max(RATE, end - from)));
       while (this.mic.total < word0 - LEAD + RATE) await this.chunk(signal);
-      return this.analyse(this.mic.read(word0 - LEAD, RATE), this.range, this.mic.timeOf(word0 - LEAD), word.id);
+      const a = await this.analyse(this.mic.read(word0 - LEAD, RATE), this.range, this.mic.timeOf(word0 - LEAD), word.id);
+      if (a.heard !== "noise") return a;
     }
   }
 

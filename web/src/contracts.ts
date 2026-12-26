@@ -49,8 +49,8 @@ export interface Attempt {
   sound: number;
   /** null until the tongue check is done: without this person's own T there is nothing to compare with. */
   verdict: Verdict | null;
-  /** other: the sounds do not fit the word on the screen. T, D, K and G count as the same, because telling them apart is the tongue's job. */
-  heard: "word" | "other";
+  /** other: the sounds do not fit the word on the screen. T, D, K and G count as the same, because telling them apart is the tongue's job. noise: not speech; listen never returns it. */
+  heard: "word" | "other" | "noise";
   /** 16 kHz mono. Lives in memory only and is never stored or sent. */
   audio: Float32Array;
   startedAt: number;
