@@ -16,7 +16,7 @@ export interface TongueFrame { t: number; tip: Point; blade: Point; dorsum: Poin
 
 export type Verdict =
   | { kind: Contact; /** Distance from the undecided zone, 0 to 1. Not a probability. */ margin: number }
-  | { kind: "unsure"; reason: "too-quiet" | "too-short" | "too-close" };
+  | { kind: "unsure"; reason: "too-quiet" | "too-short" | "too-close" | "other-word" };
 
 export interface Word {
   /** Also the text shown on screen. */
@@ -45,8 +45,12 @@ export interface Attempt {
   contactAt: number;
   /** Height of the back of the tongue minus height of the tip at the contact, in calibrated units. NaN when there was no clear word. */
   lift: number;
+  /** The second reading, from the sound of the word: above 0 K or G, below 0 T or D. 0 when there is none. */
+  sound: number;
   /** null until the tongue check is done: without this person's own T there is nothing to compare with. */
   verdict: Verdict | null;
+  /** other: the sounds do not fit the word on the screen. T, D, K and G count as the same, because telling them apart is the tongue's job. */
+  heard: "word" | "other";
   /** 16 kHz mono. Lives in memory only and is never stored or sent. */
   audio: Float32Array;
   startedAt: number;
@@ -58,9 +62,14 @@ export interface Engine {
   load(progress: (done: number) => void): Promise<void>;
   /** Asks for the microphone. */
   open(): Promise<void>;
-  /** Listens until it has enough speech to learn this speaker's range. Use calibrationPhrases: they contain no K, G or NG. */
-  /** Returns the last second of speech, so the tongue can be shown right away. Its verdict is always null. */
-  calibrate(progress: (done: number) => void, signal?: AbortSignal): Promise<Attempt>;
+  /** Learning this speaker's range: startLearning, one phrase per sentence, then learned. Use calibrationPhrases: they contain no K, G or NG. */
+  startLearning(): void;
+  /** One sentence at the reader's own pace. Ends after enough voice and a long silence, or when next aborts. False when there was too little voice. */
+  phrase(progress: (done: number) => void, next: AbortSignal, signal?: AbortSignal): Promise<boolean>;
+  /** The last second of speech, so the tongue can be shown right away. Its verdict is always null. */
+  learned(signal?: AbortSignal): Promise<Attempt>;
+  /** What was learned, as a short text to keep in the tab. null before the tongue check. */
+  voice: string | null;
   readonly calibrated: boolean;
   /** Compares the check words with each other and keeps this person's own T as the reference for every later verdict. */
   check(attempts: Attempt[], words: Word[]): CheckResult;

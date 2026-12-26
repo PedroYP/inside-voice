@@ -40,7 +40,8 @@ self.onmessage = async ({ data }: MessageEvent<In>) => {
     } else {
       const r = await session.run({ audio: new ort.Tensor("float32", data.audio, [1, 16320]) });
       const ema = Float32Array.from(r.ema.data as Float32Array);
-      post({ type: "result", id: data.id, ema }, [ema.buffer]);
+      const phones = Float32Array.from(r.phones.data as Float32Array);
+      post({ type: "result", id: data.id, ema, phones }, [ema.buffer, phones.buffer]);
     }
   } catch (e) {
     post({ type: "error", id: data.type === "run" ? data.id : -1, message: String(e) });

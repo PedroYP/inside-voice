@@ -18,6 +18,7 @@ export const grownUps = `<h2 tabindex="-1" autofocus style="outline:none">For gr
 <li>No child has <b>used it</b> yet. We only tested it on recordings. The published evidence that seeing the tongue helps comes from ultrasound in clinics, not from this method.</li>
 <li>It only listens to K, G, T and D at the start of a word.</li></ul>
 <h3>Privacy</h3>
+<p>The only thing kept on this device is the list in <i>My words</i>: which words went to the front or to the back. <button class="link" data-do="forget" style="color:#9c2c2c;padding:0;min-height:0">Erase it</button></p>
 <p>Sound and picture stay in this page's memory and disappear when you close it. After the first visit it works without a connection. There is no account, no server that listens and no recording.</p>
 <h3>Sources</h3>
 <ul><li>Word pairs: <a href="https://doi.org/10.1044/jshd.4601.97" target="_blank" rel="noreferrer">Weiner, 1981</a></li>

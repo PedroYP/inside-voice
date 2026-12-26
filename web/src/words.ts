@@ -20,4 +20,6 @@ export const adventure: Word[] = [
 export const morePractice: Word[] = [
   { id: "cap", target: "back", other: "tap" }, { id: "cable", target: "back", other: "table" },
   { id: "gown", target: "back", other: "down" }, { id: "go", target: "back", other: "dough" },
+  { id: "call", target: "back", other: "tall" }, { id: "cart", target: "back", other: "tart" },
+  { id: "kale", target: "back", other: "tail" }, { id: "code", target: "back", other: "toad" },
 ];
