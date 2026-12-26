@@ -18,6 +18,7 @@ const headers = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Emb
 const host = "127.0.0.1";
 export default defineConfig({
   base: "./", plugins: [offline()],
+  define: { __MODEL__: readFileSync("public/model/manifest.json", "utf8") },
   server: { headers, host }, preview: { headers, host, port: 4173 },
   worker: { format: "es" },
   // The runtime's own files are served from public/ort, so its threads start from a known address.

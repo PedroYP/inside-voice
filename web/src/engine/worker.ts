@@ -5,9 +5,13 @@ type In = { type: "load"; base: string; threads: number } | { type: "run"; id: n
 const post = (m: unknown, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
 let session: ort.InferenceSession;
 
+/** Written into the code when it is built, so new code never opens an old network. */
+declare const __MODEL__: { version: string; bytes: number; parts: string[] };
+
 /** The model is served in parts under 25 MB and kept in the browser cache, so only the first visit downloads it. */
 async function fetchModel(base: string): Promise<Uint8Array> {
-  const { version, bytes, parts } = (await (await fetch(base + "model/manifest.json")).json()) as { version: string; bytes: number; parts: string[] };
+  const { version, bytes, parts } = __MODEL__;
+  for (const k of await caches.keys().catch(() => [])) if (k.startsWith("inside-voice-") && !k.endsWith(version)) await caches.delete(k);
   const cache = await caches.open("inside-voice-" + version).catch(() => null);
   const out = new Uint8Array(bytes);
   let at = 0;
