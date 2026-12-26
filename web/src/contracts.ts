@@ -1,6 +1,5 @@
 /**
  * The only thing the engine, the stage and the story know about each other.
- * The engine, the stage and the story only talk to each other through this file.
  *
  * Every time value is in milliseconds on the performance.now() clock, so sound, face and tongue line up.
  */
