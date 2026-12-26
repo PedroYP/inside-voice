@@ -13,6 +13,7 @@ Everything in this repository was started on December 26, 2026, during GenHacks.
 | ElevenLabs, multilingual v2, voice "Jessica" | The guide's voice and the "Hear it" words. Twelve more of its voices were used to test the rule | Generated with our own account |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | The synthetic voice in the demo. Ten of its voices were used to choose the rule, and 37 taught the layer that names each sound | Apache-2.0 |
 | Vite, TypeScript | Build | MIT, Apache-2.0 |
+| ElevenLabs voice "George" and ElevenLabs Music; GSAP; pages of Preston and others, 2016 (CC BY 4.0) | The demo video only | Generated with our own account; GSAP standard licence; CC BY 4.0 |
 | PyTorch, Transformers, scikit-learn, SciPy, NumPy, SoundFile | Model conversion and evaluation only | BSD / Apache-2.0 |
 | [UltraSuite UXTD](https://ultrasuite.github.io/) (Eshky and others, Interspeech 2018) | Local evaluation only, with children's voices. Not redistributed, not used to train or tune anything | CC BY-NC 4.0 |
 | TIMIT sample distributed with NLTK | Local evaluation only. Not redistributed, not used to train anything shipped | Non-commercial |

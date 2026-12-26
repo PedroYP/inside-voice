@@ -110,6 +110,6 @@ It needs a browser with WebGL 2 and WebAssembly threads. The page must be served
 | `eval` | Every measurement, with its script |
 | `tools` | Model conversion, synthetic voices, and a robot visitor that plays the whole app |
 
-## Credits
+## Licence and credits
 
-Libraries, models, data, voices and AI help are listed in [CREDITS.md](CREDITS.md). The reduced network keeps WavLM's licence, CC BY-SA 3.0.
+Libraries, models, data, voices and AI help are listed in [CREDITS.md](CREDITS.md). The code is open under the [MIT licence](LICENSE), so please take it further: other sounds, other languages, other ways of learning with the mouth. The reduced network keeps WavLM's licence, CC BY-SA 3.0. The guide's recorded voice was made with ElevenLabs and is not covered by the MIT licence.
